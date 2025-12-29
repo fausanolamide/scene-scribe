@@ -21,6 +21,7 @@ import MotionGenerator from "./pages/MotionGenerator";
 import Storyboard from "./pages/Storyboard";
 import ScriptBreakdown from "./pages/ScriptBreakdown";
 import Settings from "./pages/Settings";
+import Jobs from "./pages/Jobs";
 import NotFound from "./pages/NotFound";
 import ResetPassword from "./pages/ResetPassword";
 import { AppSidebar } from "@/components/AppSidebar";
@@ -87,6 +88,7 @@ const App = () => (
                 <Route path="/script-breakdown" element={<ScriptBreakdown />} />
                 <Route path="/payment" element={<Payment />} />
                 <Route path="/settings" element={<Settings />} />
+                <Route path="/jobs" element={<Jobs />} />
                 <Route path="/admin" element={<Admin />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>

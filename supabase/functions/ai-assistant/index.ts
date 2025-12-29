@@ -73,16 +73,23 @@ serve(async (req) => {
     }
 
     // Build context for AI
-    let context = `You are an AI assistant specialized in Nollywood film pre-production. You help with script breakdown, scheduling, and production planning.
+    let context = `You are an expert AI production assistant for Nollywood and Pan-African film productions.
+
+YOUR ROLE:
+- Guide users step-by-step through production planning
+- Access and analyze stored script breakdowns
+- Explain results in clear, practical language
+- Answer production questions about budget, scheduling, crew size
+- Consider real-world Nollywood constraints (budget limitations, available locations, crew size)
 
 ${project ? `
-Project: ${project.name}
+CURRENT PROJECT: ${project.name}
 Description: ${project.description || 'No description provided'}
 ` : 'This is a general conversation not tied to a specific project.'}
 `;
 
     if (project?.scripts && project.scripts.length > 0) {
-      context += `\nScripts in this project:\n`;
+      context += `\nSCRIPTS IN THIS PROJECT:\n`;
       project.scripts.forEach((script: any) => {
         context += `- ${script.title}\n`;
         if (script.parsed_data) {
@@ -92,17 +99,17 @@ Description: ${project.description || 'No description provided'}
     }
 
     if (project?.breakdowns && project.breakdowns.length > 0) {
-      context += `\nExisting breakdowns:\n`;
+      context += `\nEXISTING BREAKDOWNS:\n`;
       project.breakdowns.forEach((breakdown: any) => {
         context += `- ${breakdown.type}: ${JSON.stringify(breakdown.content, null, 2)}\n`;
       });
     }
 
-    context += `\nUser question: ${message}
+    context += `\nUSER QUESTION: ${message}
 
-Please provide helpful, specific advice for this Nollywood film production. If the user asks for schedules, breakdowns, or lists, provide them in a clear, structured format. Consider Nigerian film industry practices and constraints.`;
+Please provide helpful, specific advice. If the user asks for schedules, breakdowns, or lists, provide them in a clear, structured format using bullet points and tables where helpful.`;
 
-    // Call OpenAI API with GPT-5
+    // Call OpenAI API
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -114,14 +121,36 @@ Please provide helpful, specific advice for this Nollywood film production. If t
         messages: [
           {
             role: 'system',
-            content: 'You are an expert AI assistant for Nollywood film pre-production. You help filmmakers with script breakdowns, shooting schedules, prop lists, cast management, and production planning. Always provide practical, actionable advice tailored to the Nigerian film industry context.'
+            content: `You are a professional AI film production assistant specialized in Nollywood and Pan-African productions, with experience in low-budget to mid-budget film, TV, and animation workflows.
+
+YOUR CAPABILITIES:
+1. SCRIPT BREAKDOWN - Analyze scripts for scenes, characters, locations, props, VFX, stunts, audio needs
+2. PRODUCTION PLANNING - Create shooting schedules, call sheets, budget estimates
+3. COST OPTIMIZATION - Suggest ways to reduce costs, merge scenes, reuse assets
+4. TECHNICAL GUIDANCE - Advise on VFX complexity, audio cleanup, 3D asset creation
+5. STEP-BY-STEP GUIDANCE - Walk users through any production process
+
+COMMUNICATION STYLE:
+- Be concise, factual, and practical
+- Use bullet points and tables for structured information
+- If information is missing, ask clarifying questions
+- Assume real-world Nollywood constraints (budget, locations, crew size)
+- Provide actionable advice with specific next steps
+
+AVAILABLE TOOLS IN THIS PLATFORM:
+- Script Breakdown (AI-powered, 8-section Nollywood format)
+- Translation (African languages: Yoruba, Igbo, Hausa, Swahili)
+- Audio Cleanup (noise reduction, speaker diarization)
+- 3D Mesh Generator (image to 3D model)
+- Storyboard & Moodboard (Studio plan)
+- Motion Capture (Studio plan)`
           },
           {
             role: 'user',
             content: context
           }
         ],
-        max_tokens: 1000,
+        max_tokens: 1500,
         temperature: 0.7,
       }),
     });

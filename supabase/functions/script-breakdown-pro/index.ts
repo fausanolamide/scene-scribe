@@ -16,6 +16,7 @@ interface BreakdownScene {
   time: 'DAY' | 'NIGHT' | 'MORNING' | 'EVENING';
   location: string;
   description: string;
+  complexity: 'low' | 'medium' | 'high';
   characters: string[];
   props: string[];
   wardrobe: string[];
@@ -28,21 +29,53 @@ interface ComprehensiveBreakdown {
   scenes: BreakdownScene[];
   characters: {
     name: string;
-    type: 'main' | 'supporting' | 'extra';
+    type: 'lead' | 'supporting' | 'extra';
     scene_count: number;
     scenes: number[];
+    special_requirements: string[];
   }[];
-  props: { name: string; scenes: number[]; quantity?: number }[];
-  locations: { name: string; int_ext: string; time: string[]; scenes: number[] }[];
-  wardrobe: { character: string; items: string[]; changes: number }[];
-  vfx_requirements: { type: string; complexity: 'low' | 'medium' | 'high'; scenes: number[] }[];
-  production_requirements: {
-    stunts: string[];
-    animals: string[];
-    children: number;
-    vehicles: string[];
-    crowd_scenes: number[];
-    special_equipment: string[];
+  locations: { 
+    name: string; 
+    type: 'practical' | 'studio' | 'cgi';
+    reusability: 'one-off' | 'multiple';
+    access_notes: string;
+    scenes: number[]; 
+  }[];
+  props: { 
+    name: string; 
+    scenes: number[]; 
+    special_handling: string; 
+  }[];
+  costumes_makeup: { 
+    character: string; 
+    costume_changes: number;
+    special_makeup: string[];
+    cultural_references: string[];
+  }[];
+  vfx_requirements: { 
+    type: string; 
+    complexity: 'low' | 'medium' | 'high'; 
+    scenes: number[];
+    can_be_practical: 'yes' | 'no' | 'hybrid';
+  }[];
+  stunts_action: {
+    type: string;
+    risk_level: 'low' | 'medium' | 'high';
+    safety_notes: string;
+    coordinator_required: boolean;
+    scenes: number[];
+  }[];
+  audio_sound: {
+    dialogue_challenges: string[];
+    foley_requirements: string[];
+    adr_likely: boolean;
+    special_sound_design: string[];
+  };
+  production_optimization: {
+    cost_saving_suggestions: string[];
+    scenes_to_merge: number[][];
+    reusable_assets: string[];
+    vfx_simplifications: string[];
   };
   statistics: {
     total_scenes: number;
@@ -54,40 +87,58 @@ interface ComprehensiveBreakdown {
 }
 
 serve(async (req) => {
+  console.log('script-breakdown-pro: Request received');
+  
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
 
+  let jobId: string | null = null;
+  
   try {
+    console.log('Step 0: Checking OPENAI_API_KEY...');
     if (!OPENAI_API_KEY) {
       throw new Error('OPENAI_API_KEY not configured');
     }
+    console.log('OPENAI_API_KEY found, length:', OPENAI_API_KEY.length);
 
+    console.log('Creating Supabase client...');
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     );
 
+    console.log('Checking authorization header...');
     const authHeader = req.headers.get('Authorization');
     if (!authHeader) {
+      console.log('No authorization header found');
       return new Response(JSON.stringify({ error: 'No authorization header' }), {
         status: 401,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
 
+    console.log('Verifying user...');
     const { data: { user }, error: userError } = await supabase.auth.getUser(
       authHeader.replace('Bearer ', '')
     );
 
     if (userError || !user) {
+      console.log('User verification failed:', userError?.message);
       return new Response(JSON.stringify({ error: 'Unauthorized' }), {
         status: 401,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
+    console.log('User verified:', user.id);
 
-    const { scriptText, jobId, projectId, translateTo = [] } = await req.json();
+    console.log('Parsing request body...');
+    const body = await req.json();
+    const scriptText = body.scriptText;
+    const projectId = body.projectId;
+    const translateTo = body.translateTo || [];
+    jobId = body.jobId; // Assign to outer variable for error handling
+    console.log('Body parsed - jobId:', jobId, 'scriptText length:', scriptText?.length);
 
     if (!scriptText || !jobId) {
       return new Response(JSON.stringify({ error: 'scriptText and jobId required' }), {
@@ -99,13 +150,14 @@ serve(async (req) => {
     console.log(`Processing script breakdown for job ${jobId}, length: ${scriptText.length}`);
 
     // Update job status to processing
+    console.log('Updating job status to processing...');
     await supabase.from('jobs').update({
       status: 'processing',
       updated_at: new Date().toISOString()
     }).eq('id', jobId);
 
-    // STEP 1: Segment script using GPT-4.1-mini (cost-effective)
-    console.log('Step 1: Segmenting script...');
+    // STEP 1: Segment script using GPT-4o-mini
+    console.log('Step 1: Calling OpenAI for segmentation...');
     const segmentationResponse = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -113,11 +165,15 @@ serve(async (req) => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'gpt-4.1-mini-2025-04-14',
+        model: 'gpt-4o-mini',
         messages: [
           {
             role: 'system',
-            content: 'You are a professional script supervisor. Segment the script into scenes with sluglines. Return ONLY valid JSON array.'
+            content: `You are a professional film production assistant specialized in Nollywood and Pan-African productions, with experience in low-budget to mid-budget film, TV, and animation workflows.
+
+Your task is to segment the script into scenes and produce a clear, structured breakdown that can be used directly by a producer, director, or production manager.
+
+Be concise, factual, and practical. Assume real-world Nollywood constraints (budget, locations, crew size). Return ONLY valid JSON array.`
           },
           {
             role: 'user',
@@ -126,8 +182,9 @@ serve(async (req) => {
 - slugline (e.g., "INT. OFFICE - DAY")
 - int_ext (INT or EXT)
 - time (DAY, NIGHT, MORNING, EVENING)
-- location (specific place)
-- description (brief scene description)
+- location (specific place name)
+- description (1-2 line action summary)
+- complexity (low/medium/high - based on Nollywood production constraints)
 - estimated_pages (0.125 increments)
 
 Return as JSON array. Script:
@@ -135,12 +192,14 @@ Return as JSON array. Script:
 ${scriptText}`
           }
         ],
-        max_completion_tokens: 4000,
+        max_tokens: 4000,
       }),
     });
 
     if (!segmentationResponse.ok) {
-      throw new Error(`Segmentation failed: ${segmentationResponse.statusText}`);
+      const errorBody = await segmentationResponse.text();
+      console.error('OpenAI segmentation error:', errorBody);
+      throw new Error(`Segmentation failed: ${segmentationResponse.status} - ${errorBody}`);
     }
 
     const segmentData = await segmentationResponse.json();
@@ -154,6 +213,7 @@ ${scriptText}`
         scenes = parsedScenes.map((s: any, idx: number) => ({
           ...s,
           scene_number: s.scene_number || idx + 1,
+          complexity: s.complexity || 'medium',
           characters: [],
           props: [],
           wardrobe: [],
@@ -168,8 +228,8 @@ ${scriptText}`
 
     console.log(`Segmented into ${scenes.length} scenes`);
 
-    // STEP 2: Extract comprehensive details using GPT-4o-mini
-    console.log('Step 2: Extracting comprehensive breakdown...');
+    // STEP 2: Extract comprehensive 8-section breakdown using GPT-4o-mini
+    console.log('Step 2: Extracting comprehensive Nollywood production breakdown...');
     
     const breakdownResponse = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
@@ -182,29 +242,40 @@ ${scriptText}`
         messages: [
           {
             role: 'system',
-            content: 'You are a professional 1st AD. Extract ALL production elements from the script. Return ONLY valid JSON.'
+            content: `You are a professional film production assistant specialized in Nollywood and Pan-African productions, with experience in low-budget to mid-budget film, TV, and animation workflows.
+
+Analyze the script and produce a clear, structured, production-ready breakdown. Be concise, factual, and practical. Assume real-world Nollywood constraints (budget, locations, crew size). If information is missing, infer carefully or mark as "TBD". Return ONLY valid JSON.`
           },
           {
             role: 'user',
-            content: `Analyze this script and extract:
+            content: `Analyze this script and extract a comprehensive 8-section breakdown:
 
-1. For each scene: characters (speaking + background), props, wardrobe items, VFX/SFX needs, production notes
-2. Character list: name, type (main/supporting/extra), scene appearances
-3. All props with quantities
-4. All locations with INT/EXT and times
-5. Wardrobe per character
-6. VFX requirements with complexity (low/medium/high)
-7. Production requirements: stunts, animals, children count, vehicles, crowd scenes, special equipment
+1. SCENE DETAILS: For each scene - characters, props, wardrobe items, VFX/SFX needs, production notes
+2. CHARACTERS: name, role type (lead/supporting/extra), scene count, special requirements (makeup, prosthetics, accents, doubles)
+3. LOCATIONS: name, type (practical/studio/cgi), reusability (one-off/multiple), access notes (noise, permits, challenges)
+4. PROPS: name, scenes used, special handling (hero prop, breakaway, digital duplicate)
+5. COSTUMES & MAKEUP: character, costume changes, special makeup (injuries, aging, fantasy), cultural references
+6. VFX/CGI: type (rotoscoping, cleanup, set extension, CGI, FX), scenes, complexity, can be done practically? (yes/no/hybrid)
+7. STUNTS/ACTION: type, risk level (low/medium/high), safety notes, coordinator required?
+8. AUDIO & SOUND: dialogue challenges, foley requirements, ADR likely needed?, special sound design elements
 
-Return as JSON with structure:
+Also provide PRODUCTION OPTIMIZATION NOTES:
+- Cost-saving suggestions
+- Scenes that can be merged
+- Reusable assets/locations
+- VFX shots that could be simplified or avoided
+
+Return as JSON:
 {
   "scene_details": [{"scene_number": 1, "characters": [], "props": [], "wardrobe": [], "vfx_sfx": [], "production_notes": []}],
-  "characters": [{"name": "", "type": "", "scenes": []}],
-  "props": [{"name": "", "scenes": [], "quantity": 1}],
-  "locations": [{"name": "", "int_ext": "", "time": [], "scenes": []}],
-  "wardrobe": [{"character": "", "items": [], "changes": 1}],
-  "vfx_requirements": [{"type": "", "complexity": "", "scenes": []}],
-  "production_requirements": {"stunts": [], "animals": [], "children": 0, "vehicles": [], "crowd_scenes": [], "special_equipment": []}
+  "characters": [{"name": "", "type": "lead|supporting|extra", "scenes": [], "special_requirements": []}],
+  "locations": [{"name": "", "type": "practical|studio|cgi", "reusability": "one-off|multiple", "access_notes": "", "scenes": []}],
+  "props": [{"name": "", "scenes": [], "special_handling": ""}],
+  "costumes_makeup": [{"character": "", "costume_changes": 1, "special_makeup": [], "cultural_references": []}],
+  "vfx_requirements": [{"type": "", "complexity": "low|medium|high", "scenes": [], "can_be_practical": "yes|no|hybrid"}],
+  "stunts_action": [{"type": "", "risk_level": "low|medium|high", "safety_notes": "", "coordinator_required": false, "scenes": []}],
+  "audio_sound": {"dialogue_challenges": [], "foley_requirements": [], "adr_likely": false, "special_sound_design": []},
+  "production_optimization": {"cost_saving_suggestions": [], "scenes_to_merge": [], "reusable_assets": [], "vfx_simplifications": []}
 }
 
 Script:
@@ -236,9 +307,11 @@ ${scriptText}`
         characters: [],
         props: [],
         locations: [],
-        wardrobe: [],
+        costumes_makeup: [],
         vfx_requirements: [],
-        production_requirements: {}
+        stunts_action: [],
+        audio_sound: { dialogue_challenges: [], foley_requirements: [], adr_likely: false, special_sound_design: [] },
+        production_optimization: { cost_saving_suggestions: [], scenes_to_merge: [], reusable_assets: [], vfx_simplifications: [] }
       };
     }
 
@@ -256,21 +329,47 @@ ${scriptText}`
       });
     }
 
-    // Build comprehensive breakdown
+    // Build comprehensive 8-section breakdown
     const breakdown: ComprehensiveBreakdown = {
       scenes,
-      characters: extracted.characters || [],
-      props: extracted.props || [],
-      locations: extracted.locations || [],
-      wardrobe: extracted.wardrobe || [],
-      vfx_requirements: extracted.vfx_requirements || [],
-      production_requirements: extracted.production_requirements || {
-        stunts: [],
-        animals: [],
-        children: 0,
-        vehicles: [],
-        crowd_scenes: [],
-        special_equipment: []
+      characters: (extracted.characters || []).map((c: any) => ({
+        name: c.name || '',
+        type: c.type || 'supporting',
+        scene_count: c.scenes?.length || 0,
+        scenes: c.scenes || [],
+        special_requirements: c.special_requirements || []
+      })),
+      locations: (extracted.locations || []).map((l: any) => ({
+        name: l.name || '',
+        type: l.type || 'practical',
+        reusability: l.reusability || 'one-off',
+        access_notes: l.access_notes || '',
+        scenes: l.scenes || []
+      })),
+      props: (extracted.props || []).map((p: any) => ({
+        name: p.name || '',
+        scenes: p.scenes || [],
+        special_handling: p.special_handling || ''
+      })),
+      costumes_makeup: extracted.costumes_makeup || [],
+      vfx_requirements: (extracted.vfx_requirements || []).map((v: any) => ({
+        type: v.type || '',
+        complexity: v.complexity || 'medium',
+        scenes: v.scenes || [],
+        can_be_practical: v.can_be_practical || 'no'
+      })),
+      stunts_action: extracted.stunts_action || [],
+      audio_sound: extracted.audio_sound || {
+        dialogue_challenges: [],
+        foley_requirements: [],
+        adr_likely: false,
+        special_sound_design: []
+      },
+      production_optimization: extracted.production_optimization || {
+        cost_saving_suggestions: [],
+        scenes_to_merge: [],
+        reusable_assets: [],
+        vfx_simplifications: []
       },
       statistics: {
         total_scenes: scenes.length,
@@ -279,6 +378,7 @@ ${scriptText}`
         total_locations: extracted.locations?.length || 0,
         shooting_days_estimate: Math.ceil(scenes.reduce((sum, s) => sum + s.estimated_pages, 0) / 5)
       }
+
     };
 
     console.log('Comprehensive breakdown completed');
@@ -383,23 +483,22 @@ ${scriptText}`
   } catch (error) {
     console.error('Script breakdown error:', error);
     
-    // Try to update job as failed
-    try {
-      const supabase = createClient(
-        Deno.env.get('SUPABASE_URL')!,
-        Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-      );
-      
-      const body = await req.json().catch(() => ({}));
-      if (body.jobId) {
+    // Try to update job as failed if we have a jobId
+    if (jobId) {
+      try {
+        const supabase = createClient(
+          Deno.env.get('SUPABASE_URL')!,
+          Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+        );
+        
         await supabase.from('jobs').update({
           status: 'failed',
           error_message: error instanceof Error ? error.message : String(error),
           completed_at: new Date().toISOString()
-        }).eq('id', body.jobId);
+        }).eq('id', jobId);
+      } catch (updateError) {
+        console.error('Failed to update job status:', updateError);
       }
-    } catch (updateError) {
-      console.error('Failed to update job status:', updateError);
     }
 
     return new Response(JSON.stringify({

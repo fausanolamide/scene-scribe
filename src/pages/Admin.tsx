@@ -24,7 +24,9 @@ import {
   Save,
   Wallet,
   Plus,
-  Minus
+  Minus,
+  Clock,
+  Loader2
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -241,15 +243,17 @@ export default function Admin() {
       </div>
 
       <Tabs value={selectedTab} onValueChange={setSelectedTab}>
-        <TabsList className="grid w-full grid-cols-7">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="users">{t('users')}</TabsTrigger>
-          <TabsTrigger value="accounts">Accounts</TabsTrigger>
-          <TabsTrigger value="wallet">Wallet</TabsTrigger>
-          <TabsTrigger value="jobs">Jobs</TabsTrigger>
-          <TabsTrigger value="system">System</TabsTrigger>
-          <TabsTrigger value="maintenance">Maintenance</TabsTrigger>
-        </TabsList>
+        <div className="overflow-x-auto pb-2">
+          <TabsList className="inline-flex w-auto min-w-full md:grid md:w-full md:grid-cols-7 gap-1">
+            <TabsTrigger value="overview" className="whitespace-nowrap">Overview</TabsTrigger>
+            <TabsTrigger value="users" className="whitespace-nowrap">{t('users')}</TabsTrigger>
+            <TabsTrigger value="accounts" className="whitespace-nowrap">Accounts</TabsTrigger>
+            <TabsTrigger value="wallet" className="whitespace-nowrap">Wallet</TabsTrigger>
+            <TabsTrigger value="jobs" className="whitespace-nowrap">Jobs</TabsTrigger>
+            <TabsTrigger value="system" className="whitespace-nowrap">System</TabsTrigger>
+            <TabsTrigger value="maintenance" className="whitespace-nowrap">Maintenance</TabsTrigger>
+          </TabsList>
+        </div>
 
         <TabsContent value="overview" className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -630,32 +634,112 @@ export default function Admin() {
         </TabsContent>
 
         <TabsContent value="jobs" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Job Queue Management</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <div className="grid gap-4 md:grid-cols-3">
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-yellow-600">
+          <div className="grid gap-4 grid-cols-2 md:grid-cols-5">
+            <Card>
+              <CardContent className="pt-4">
+                <div className="flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-orange-500" />
+                  <div>
+                    <div className="text-2xl font-bold text-orange-600">
                       {stats?.jobs.filter(j => j.status === 'pending').length || 0}
                     </div>
-                    <p className="text-sm text-muted-foreground">Pending</p>
+                    <p className="text-xs text-muted-foreground">Pending</p>
                   </div>
-                  <div className="text-center">
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4">
+                <div className="flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 text-blue-500 animate-spin" />
+                  <div>
                     <div className="text-2xl font-bold text-blue-600">
-                      {stats?.jobs.filter(j => j.status === 'running').length || 0}
+                      {stats?.jobs.filter(j => j.status === 'processing' || j.status === 'running').length || 0}
                     </div>
-                    <p className="text-sm text-muted-foreground">Running</p>
+                    <p className="text-xs text-muted-foreground">Processing</p>
                   </div>
-                  <div className="text-center">
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4">
+                <div className="flex items-center gap-2">
+                  <CheckCircle className="h-4 w-4 text-green-500" />
+                  <div>
+                    <div className="text-2xl font-bold text-green-600">
+                      {stats?.jobs.filter(j => j.status === 'done').length || 0}
+                    </div>
+                    <p className="text-xs text-muted-foreground">Completed</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4">
+                <div className="flex items-center gap-2">
+                  <XCircle className="h-4 w-4 text-red-500" />
+                  <div>
                     <div className="text-2xl font-bold text-red-600">
                       {stats?.jobs.filter(j => j.status === 'failed').length || 0}
                     </div>
-                    <p className="text-sm text-muted-foreground">Failed</p>
+                    <p className="text-xs text-muted-foreground">Failed</p>
                   </div>
                 </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4">
+                <div className="flex items-center gap-2">
+                  <Activity className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <div className="text-2xl font-bold">
+                      {stats?.jobs.length || 0}
+                    </div>
+                    <p className="text-xs text-muted-foreground">Total</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle>Recent Jobs</CardTitle>
+              <Button 
+                variant="outline" 
+                size="sm"
+                onClick={() => queryClient.invalidateQueries({ queryKey: ['admin-stats'] })}
+              >
+                <RefreshCw className="h-4 w-4 mr-2" />
+                Refresh
+              </Button>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-3">
+                {stats?.jobs.slice(0, 10).map((job) => (
+                  <div key={job.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-2">
+                    <div className="flex items-center gap-3">
+                      <span className={`h-2 w-2 rounded-full ${
+                        job.status === 'done' ? 'bg-green-500' :
+                        job.status === 'processing' || job.status === 'running' ? 'bg-blue-500 animate-pulse' :
+                        job.status === 'failed' ? 'bg-red-500' :
+                        'bg-orange-500'
+                      }`} />
+                      <div>
+                        <p className="text-sm font-medium capitalize">{job.type.replace(/-/g, ' ')}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {new Date(job.created_at).toLocaleString()}
+                        </p>
+                      </div>
+                    </div>
+                    <Badge className={getStatusColor(job.status)}>
+                      {job.status}
+                    </Badge>
+                  </div>
+                ))}
+                {(!stats?.jobs || stats.jobs.length === 0) && (
+                  <p className="text-sm text-muted-foreground text-center py-4">No jobs found</p>
+                )}
               </div>
             </CardContent>
           </Card>

@@ -185,8 +185,8 @@ export default function ScriptBreakdown() {
     if (!selectedBreakdown) return;
 
     let csv = 'Scene,Slugline,INT/EXT,Time,Location,Characters,Props,Wardrobe,VFX,Pages\n';
-    selectedBreakdown.scenes.forEach(scene => {
-      csv += `${scene.scene_number},"${scene.slugline}",${scene.int_ext},${scene.time},"${scene.location}","${scene.characters.join('; ')}","${scene.props.join('; ')}","${scene.wardrobe.join('; ')}","${scene.vfx_sfx.join('; ')}",${scene.estimated_pages}\n`;
+    selectedBreakdown.scenes?.forEach(scene => {
+      csv += `${scene.scene_number},"${scene.slugline || ''}",${scene.int_ext || ''},${scene.time || ''},"${scene.location || ''}","${(scene.characters || []).join('; ')}","${(scene.props || []).join('; ')}","${(scene.wardrobe || []).join('; ')}","${(scene.vfx_sfx || []).join('; ')}",${scene.estimated_pages || 0}\n`;
     });
 
     const blob = new Blob([csv], { type: 'text/csv' });
@@ -220,15 +220,16 @@ export default function ScriptBreakdown() {
     });
 
     text += '\n=== VFX REQUIREMENTS ===\n';
-    selectedBreakdown.vfx_requirements.forEach(vfx => {
-      text += `${vfx.type} (${vfx.complexity}) - Scenes: ${vfx.scenes.join(', ')}\n`;
+    (selectedBreakdown.vfx_requirements || []).forEach(vfx => {
+      text += `${vfx.type} (${vfx.complexity}) - Scenes: ${(vfx.scenes || []).join(', ')}\n`;
     });
 
     text += '\n=== PRODUCTION REQUIREMENTS ===\n';
-    text += `Stunts: ${selectedBreakdown.production_requirements.stunts.join(', ') || 'None'}\n`;
-    text += `Animals: ${selectedBreakdown.production_requirements.animals.join(', ') || 'None'}\n`;
-    text += `Children: ${selectedBreakdown.production_requirements.children}\n`;
-    text += `Vehicles: ${selectedBreakdown.production_requirements.vehicles.join(', ') || 'None'}\n`;
+    const prodReqs = selectedBreakdown.production_requirements || {};
+    text += `Stunts: ${(prodReqs.stunts || []).join(', ') || 'None'}\n`;
+    text += `Animals: ${(prodReqs.animals || []).join(', ') || 'None'}\n`;
+    text += `Children: ${prodReqs.children || 0}\n`;
+    text += `Vehicles: ${(prodReqs.vehicles || []).join(', ') || 'None'}\n`;
 
     const blob = new Blob([text], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
@@ -372,7 +373,7 @@ export default function ScriptBreakdown() {
                 <div>
                   <h3 className="text-lg font-semibold">Comprehensive Breakdown</h3>
                   <p className="text-sm text-muted-foreground">
-                    {selectedBreakdown.statistics.total_scenes} scenes • {selectedBreakdown.statistics.total_pages.toFixed(1)} pages
+                    {selectedBreakdown.statistics?.total_scenes || 0} scenes • {(selectedBreakdown.statistics?.total_pages || 0).toFixed(1)} pages
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -391,31 +392,31 @@ export default function ScriptBreakdown() {
               <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
                 <Card>
                   <CardContent className="pt-6">
-                    <div className="text-2xl font-bold">{selectedBreakdown.statistics.total_scenes}</div>
+                    <div className="text-2xl font-bold">{selectedBreakdown.statistics?.total_scenes || 0}</div>
                     <div className="text-sm text-muted-foreground">Scenes</div>
                   </CardContent>
                 </Card>
                 <Card>
                   <CardContent className="pt-6">
-                    <div className="text-2xl font-bold">{selectedBreakdown.statistics.total_characters}</div>
+                    <div className="text-2xl font-bold">{selectedBreakdown.statistics?.total_characters || 0}</div>
                     <div className="text-sm text-muted-foreground">Characters</div>
                   </CardContent>
                 </Card>
                 <Card>
                   <CardContent className="pt-6">
-                    <div className="text-2xl font-bold">{selectedBreakdown.statistics.total_locations}</div>
+                    <div className="text-2xl font-bold">{selectedBreakdown.statistics?.total_locations || 0}</div>
                     <div className="text-sm text-muted-foreground">Locations</div>
                   </CardContent>
                 </Card>
                 <Card>
                   <CardContent className="pt-6">
-                    <div className="text-2xl font-bold">{selectedBreakdown.statistics.total_pages.toFixed(1)}</div>
+                    <div className="text-2xl font-bold">{(selectedBreakdown.statistics?.total_pages || 0).toFixed(1)}</div>
                     <div className="text-sm text-muted-foreground">Pages</div>
                   </CardContent>
                 </Card>
                 <Card>
                   <CardContent className="pt-6">
-                    <div className="text-2xl font-bold">{selectedBreakdown.statistics.shooting_days_estimate}</div>
+                    <div className="text-2xl font-bold">{selectedBreakdown.statistics?.shooting_days_estimate || 0}</div>
                     <div className="text-sm text-muted-foreground">Est. Days</div>
                   </CardContent>
                 </Card>
@@ -460,11 +461,11 @@ export default function ScriptBreakdown() {
                 </CardHeader>
                 <CardContent>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {selectedBreakdown.locations.map((loc, idx) => (
+                    {(selectedBreakdown.locations || []).map((loc, idx) => (
                       <div key={idx} className="p-3 border rounded-lg">
                         <div className="font-medium">{loc.name}</div>
                         <div className="text-sm text-muted-foreground">
-                          {loc.int_ext} • {loc.time.join(', ')} • {loc.scenes.length} scenes
+                          {loc.int_ext || 'N/A'} • {Array.isArray(loc.time) ? loc.time.join(', ') : (loc.time || 'N/A')} • {(loc.scenes || []).length} scenes
                         </div>
                       </div>
                     ))}
@@ -477,12 +478,12 @@ export default function ScriptBreakdown() {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <Wrench className="h-5 w-5" />
-                    Props ({selectedBreakdown.props.length})
+                    Props ({(selectedBreakdown.props || []).length})
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="flex flex-wrap gap-2">
-                    {selectedBreakdown.props.map((prop, idx) => (
+                    {(selectedBreakdown.props || []).map((prop, idx) => (
                       <Badge key={idx} variant="outline">
                         {prop.name} {prop.quantity && `(${prop.quantity})`}
                       </Badge>
@@ -492,7 +493,7 @@ export default function ScriptBreakdown() {
               </Card>
 
               {/* Wardrobe */}
-              {selectedBreakdown.wardrobe.length > 0 && (
+              {(selectedBreakdown.wardrobe || []).length > 0 && (
                 <Card>
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
@@ -502,11 +503,11 @@ export default function ScriptBreakdown() {
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-2">
-                      {selectedBreakdown.wardrobe.map((w, idx) => (
+                      {(selectedBreakdown.wardrobe || []).map((w, idx) => (
                         <div key={idx} className="p-3 border rounded-lg">
                           <div className="font-medium">{w.character}</div>
                           <div className="text-sm text-muted-foreground">
-                            {w.items.join(', ')} • {w.changes} changes
+                            {(w.items || []).join(', ')} • {w.changes || 0} changes
                           </div>
                         </div>
                       ))}
@@ -516,7 +517,7 @@ export default function ScriptBreakdown() {
               )}
 
               {/* VFX */}
-              {selectedBreakdown.vfx_requirements.length > 0 && (
+              {(selectedBreakdown.vfx_requirements || []).length > 0 && (
                 <Card>
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
@@ -526,12 +527,12 @@ export default function ScriptBreakdown() {
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-2">
-                      {selectedBreakdown.vfx_requirements.map((vfx, idx) => (
+                      {(selectedBreakdown.vfx_requirements || []).map((vfx, idx) => (
                         <div key={idx} className="flex items-center justify-between p-3 border rounded-lg">
                           <div>
                             <div className="font-medium">{vfx.type}</div>
                             <div className="text-sm text-muted-foreground">
-                              Scenes: {vfx.scenes.join(', ')}
+                              Scenes: {(vfx.scenes || []).join(', ')}
                             </div>
                           </div>
                           <Badge variant={
@@ -548,58 +549,60 @@ export default function ScriptBreakdown() {
               )}
 
               {/* Production Requirements */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Clapperboard className="h-5 w-5" />
-                    Production Requirements
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {selectedBreakdown.production_requirements.stunts.length > 0 && (
-                      <div>
-                        <div className="font-medium mb-2">Stunts</div>
-                        <div className="text-sm text-muted-foreground">
-                          {selectedBreakdown.production_requirements.stunts.join(', ')}
+              {selectedBreakdown.production_requirements && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <Clapperboard className="h-5 w-5" />
+                      Production Requirements
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {(selectedBreakdown.production_requirements?.stunts || []).length > 0 && (
+                        <div>
+                          <div className="font-medium mb-2">Stunts</div>
+                          <div className="text-sm text-muted-foreground">
+                            {(selectedBreakdown.production_requirements?.stunts || []).join(', ')}
+                          </div>
                         </div>
-                      </div>
-                    )}
-                    {selectedBreakdown.production_requirements.vehicles.length > 0 && (
-                      <div>
-                        <div className="font-medium mb-2">Vehicles</div>
-                        <div className="text-sm text-muted-foreground">
-                          {selectedBreakdown.production_requirements.vehicles.join(', ')}
+                      )}
+                      {(selectedBreakdown.production_requirements?.vehicles || []).length > 0 && (
+                        <div>
+                          <div className="font-medium mb-2">Vehicles</div>
+                          <div className="text-sm text-muted-foreground">
+                            {(selectedBreakdown.production_requirements?.vehicles || []).join(', ')}
+                          </div>
                         </div>
-                      </div>
-                    )}
-                    {selectedBreakdown.production_requirements.animals.length > 0 && (
-                      <div>
-                        <div className="font-medium mb-2">Animals</div>
-                        <div className="text-sm text-muted-foreground">
-                          {selectedBreakdown.production_requirements.animals.join(', ')}
+                      )}
+                      {(selectedBreakdown.production_requirements?.animals || []).length > 0 && (
+                        <div>
+                          <div className="font-medium mb-2">Animals</div>
+                          <div className="text-sm text-muted-foreground">
+                            {(selectedBreakdown.production_requirements?.animals || []).join(', ')}
+                          </div>
                         </div>
-                      </div>
-                    )}
-                    {selectedBreakdown.production_requirements.children > 0 && (
-                      <div>
-                        <div className="font-medium mb-2">Children</div>
-                        <div className="text-sm text-muted-foreground">
-                          {selectedBreakdown.production_requirements.children} required
+                      )}
+                      {(selectedBreakdown.production_requirements?.children || 0) > 0 && (
+                        <div>
+                          <div className="font-medium mb-2">Children</div>
+                          <div className="text-sm text-muted-foreground">
+                            {selectedBreakdown.production_requirements?.children || 0} required
+                          </div>
                         </div>
-                      </div>
-                    )}
-                    {selectedBreakdown.production_requirements.special_equipment.length > 0 && (
-                      <div>
-                        <div className="font-medium mb-2">Special Equipment</div>
-                        <div className="text-sm text-muted-foreground">
-                          {selectedBreakdown.production_requirements.special_equipment.join(', ')}
+                      )}
+                      {(selectedBreakdown.production_requirements?.special_equipment || []).length > 0 && (
+                        <div>
+                          <div className="font-medium mb-2">Special Equipment</div>
+                          <div className="text-sm text-muted-foreground">
+                            {(selectedBreakdown.production_requirements?.special_equipment || []).join(', ')}
+                          </div>
                         </div>
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
             </>
           )}
         </TabsContent>

@@ -7,7 +7,7 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY');
+const GROQ_API_KEY = Deno.env.get('GROQ_API_KEY');
 
 interface BreakdownScene {
   scene_number: number;
@@ -96,11 +96,11 @@ serve(async (req) => {
   let jobId: string | null = null;
   
   try {
-    console.log('Step 0: Checking OPENAI_API_KEY...');
-    if (!OPENAI_API_KEY) {
-      throw new Error('OPENAI_API_KEY not configured');
+    console.log('Step 0: Checking GROQ_API_KEY...');
+    if (!GROQ_API_KEY) {
+      throw new Error('GROQ_API_KEY not configured');
     }
-    console.log('OPENAI_API_KEY found, length:', OPENAI_API_KEY.length);
+    console.log('GROQ_API_KEY found, length:', GROQ_API_KEY.length);
 
     console.log('Creating Supabase client...');
     const supabase = createClient(
@@ -182,6 +182,54 @@ serve(async (req) => {
       });
     }
 
+    // Check user credits (15 credits per script breakdown)
+    const CREDIT_COST = 15;
+    console.log('Checking user credits...');
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('credits_remaining')
+      .eq('id', userId)
+      .single();
+
+    if (profileError) {
+      console.error('Failed to fetch profile:', profileError);
+      throw new Error('Failed to check user credits');
+    }
+
+    if (!profile || profile.credits_remaining < CREDIT_COST) {
+      console.log('Insufficient credits:', profile?.credits_remaining || 0);
+      
+      // Update job status to failed
+      await supabase.from('jobs').update({
+        status: 'failed',
+        error_message: `Insufficient credits. Need ${CREDIT_COST} credits for script breakdown.`,
+        completed_at: new Date().toISOString()
+      }).eq('id', jobId);
+
+      return new Response(
+        JSON.stringify({ error: `Insufficient credits. Need ${CREDIT_COST} credits for script breakdown.` }),
+        { status: 402, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    console.log(`User has ${profile.credits_remaining} credits, deducting ${CREDIT_COST}...`);
+
+    // Deduct credits before processing
+    const { error: deductError } = await supabase
+      .from('profiles')
+      .update({ 
+        credits_remaining: profile.credits_remaining - CREDIT_COST,
+        credits_used: (profile as any).credits_used ? (profile as any).credits_used + CREDIT_COST : CREDIT_COST
+      })
+      .eq('id', userId);
+
+    if (deductError) {
+      console.error('Failed to deduct credits:', deductError);
+      throw new Error('Failed to deduct credits');
+    }
+
+    console.log(`Credits deducted. New balance: ${profile.credits_remaining - CREDIT_COST}`);
+
     console.log(`Processing script breakdown for job ${jobId}, length: ${scriptText.length}`);
 
     // Update job status to processing
@@ -191,16 +239,16 @@ serve(async (req) => {
       updated_at: new Date().toISOString()
     }).eq('id', jobId);
 
-    // STEP 1: Segment script using GPT-4o-mini
-    console.log('Step 1: Calling OpenAI for segmentation...');
-    const segmentationResponse = await fetch('https://api.openai.com/v1/chat/completions', {
+    // STEP 1: Segment script using Groq (Llama 3.3)
+    console.log('Step 1: Calling Groq for segmentation...');
+    const segmentationResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${OPENAI_API_KEY}`,
+        'Authorization': `Bearer ${GROQ_API_KEY}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
+        model: 'llama-3.3-70b-versatile',
         messages: [
           {
             role: 'system',
@@ -233,7 +281,7 @@ ${scriptText}`
 
     if (!segmentationResponse.ok) {
       const errorBody = await segmentationResponse.text();
-      console.error('OpenAI segmentation error:', errorBody);
+      console.error('Groq segmentation error:', errorBody);
       throw new Error(`Segmentation failed: ${segmentationResponse.status} - ${errorBody}`);
     }
 
@@ -263,17 +311,17 @@ ${scriptText}`
 
     console.log(`Segmented into ${scenes.length} scenes`);
 
-    // STEP 2: Extract comprehensive 8-section breakdown using GPT-4o-mini
-    console.log('Step 2: Extracting comprehensive Nollywood production breakdown...');
+    // STEP 2: Extract comprehensive 8-section breakdown using Groq
+    console.log('Step 2: Extracting comprehensive Nollywood production breakdown with Groq...');
     
-    const breakdownResponse = await fetch('https://api.openai.com/v1/chat/completions', {
+    const breakdownResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${OPENAI_API_KEY}`,
+        'Authorization': `Bearer ${GROQ_API_KEY}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
+        model: 'llama-3.3-70b-versatile',
         messages: [
           {
             role: 'system',
@@ -317,13 +365,15 @@ Script:
 ${scriptText}`
           }
         ],
-        max_completion_tokens: 4000,
+        max_tokens: 4000,
         temperature: 0.3
       }),
     });
 
     if (!breakdownResponse.ok) {
-      throw new Error(`Breakdown extraction failed: ${breakdownResponse.statusText}`);
+      const errorBody = await breakdownResponse.text();
+      console.error('Groq breakdown error:', errorBody);
+      throw new Error(`Breakdown extraction failed: ${breakdownResponse.status} - ${errorBody}`);
     }
 
     const breakdownData = await breakdownResponse.json();

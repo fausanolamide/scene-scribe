@@ -12,6 +12,8 @@ serve(async (req) => {
     return new Response('ok', { headers: corsHeaders });
   }
 
+  let jobId: string | null = null;
+
   try {
     const REPLICATE_API_TOKEN = Deno.env.get('REPLICATE_API_TOKEN');
     if (!REPLICATE_API_TOKEN) {
@@ -84,6 +86,9 @@ serve(async (req) => {
     if (jobError) {
       throw jobError;
     }
+
+    // Store job ID for error handling
+    jobId = job.id;
 
     // Deduct credits after job creation
     await supabase
@@ -163,6 +168,30 @@ serve(async (req) => {
 
   } catch (error) {
     console.error('Error in mesh-generator function:', error);
+    
+    // Try to update the job as failed if we have a job ID
+    if (jobId) {
+      try {
+        const supabase = createClient(
+          Deno.env.get('SUPABASE_URL') ?? '',
+          Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+        );
+        
+        await supabase
+          .from('jobs')
+          .update({
+            status: 'failed',
+            error_message: error instanceof Error ? error.message : String(error),
+            completed_at: new Date().toISOString()
+          })
+          .eq('id', jobId);
+        
+        console.log('Updated job', jobId, 'to failed status');
+      } catch (updateError) {
+        console.error('Failed to update job status:', updateError);
+      }
+    }
+    
     return new Response(JSON.stringify({ 
       error: error instanceof Error ? error.message : String(error),
       details: 'Mesh generation failed'

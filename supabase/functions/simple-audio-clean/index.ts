@@ -97,20 +97,24 @@ serve(async (req) => {
       .update({ credits_remaining: profile.credits_remaining - 10 })
       .eq('id', user.id)
 
-    // Use Replicate Whisper Diarization model
+    // Use Replicate OpenAI Whisper model (large-v3)
     const replicate = new Replicate({ auth: REPLICATE_API_TOKEN })
 
-    console.log('Calling rafaelgalle/whisper-diarization-advanced model...')
+    console.log('Calling openai/whisper model...')
     console.log('Audio URL being processed:', audioUrl)
 
     let output: any;
     
     try {
       output = await replicate.run(
-        "rafaelgalle/whisper-diarization-advanced",
+        "openai/whisper",
         {
           input: {
-            audio: audioUrl
+            audio: audioUrl,
+            model: "large-v3",
+            language: "auto",
+            translate: false,
+            transcription: "plain text"
           }
         }
       )
@@ -132,14 +136,13 @@ serve(async (req) => {
       throw new Error(`Audio processing failed: ${errorMessage}. Please check that the audio file is accessible and in a supported format (MP3, WAV, FLAC, M4A).`)
     }
 
-    console.log('Whisper diarization output:', output)
+    console.log('Whisper transcription output:', output)
 
-    // Extract transcription data
-    const result = output as any
+    // Extract transcription data - openai/whisper returns { transcription: string, ... }
     const transcription = {
-      language: result?.language || 'en',
-      segments: result?.segments || [],
-      full_text: result?.segments?.map((s: any) => s.text).join(' ') || ''
+      language: output?.detected_language || 'en',
+      segments: output?.segments || [],
+      full_text: output?.transcription || ''
     }
 
     // Update job with results

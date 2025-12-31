@@ -12,6 +12,8 @@ serve(async (req) => {
     return new Response('ok', { headers: corsHeaders })
   }
 
+  let jobId: string | null = null;
+
   try {
     const REPLICATE_API_TOKEN = Deno.env.get('REPLICATE_API_TOKEN')
     if (!REPLICATE_API_TOKEN) {
@@ -86,6 +88,9 @@ serve(async (req) => {
       throw jobError
     }
 
+    // Store job ID for error handling
+    jobId = job.id;
+
     // Deduct credits
     await supabase
       .from('profiles')
@@ -96,15 +101,36 @@ serve(async (req) => {
     const replicate = new Replicate({ auth: REPLICATE_API_TOKEN })
 
     console.log('Calling rafaelgalle/whisper-diarization-advanced model...')
+    console.log('Audio URL being processed:', audioUrl)
 
-    const output = await replicate.run(
-      "rafaelgalle/whisper-diarization-advanced",
-      {
-        input: {
-          audio: audioUrl
+    let output: any;
+    
+    try {
+      output = await replicate.run(
+        "rafaelgalle/whisper-diarization-advanced",
+        {
+          input: {
+            audio: audioUrl
+          }
         }
-      }
-    )
+      )
+    } catch (replicateError: any) {
+      console.error('Replicate API error:', replicateError)
+      
+      // Provide more specific error message
+      const errorMessage = replicateError?.response?.data?.detail || 
+                          replicateError?.message || 
+                          'Audio processing model failed'
+      
+      // Update job with error
+      await supabase.from('jobs').update({
+        status: 'failed',
+        error_message: `Replicate API error: ${errorMessage}`,
+        completed_at: new Date().toISOString()
+      }).eq('id', job.id)
+      
+      throw new Error(`Audio processing failed: ${errorMessage}. Please check that the audio file is accessible and in a supported format (MP3, WAV, FLAC, M4A).`)
+    }
 
     console.log('Whisper diarization output:', output)
 
@@ -168,6 +194,30 @@ serve(async (req) => {
 
   } catch (error) {
     console.error('Error in simple-audio-clean function:', error)
+    
+    // Try to update the job as failed if we have a job ID
+    if (jobId) {
+      try {
+        const supabase = createClient(
+          Deno.env.get('SUPABASE_URL') ?? '',
+          Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+        );
+        
+        await supabase
+          .from('jobs')
+          .update({
+            status: 'failed',
+            error_message: error instanceof Error ? error.message : String(error),
+            completed_at: new Date().toISOString()
+          })
+          .eq('id', jobId);
+        
+        console.log('Updated job', jobId, 'to failed status');
+      } catch (updateError) {
+        console.error('Failed to update job status:', updateError);
+      }
+    }
+    
     return new Response(JSON.stringify({ 
       error: error instanceof Error ? error.message : String(error),
       details: 'Audio processing failed'

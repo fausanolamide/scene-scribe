@@ -66,10 +66,17 @@ serve(async (req) => {
                 body: JSON.stringify({
                   jobId: job.id,
                   scriptText: job.input_data?.script_text || job.input_data?.content,
-                  translationLanguages: job.input_data?.translation_languages || []
+                  translationLanguages: job.input_data?.translation_languages || [],
+                  isServiceCall: true // Flag to indicate this is a service-to-service call
                 })
               }
             );
+            
+            // Check response status before parsing
+            if (!breakdownResponse.ok) {
+              const errorText = await breakdownResponse.text();
+              throw new Error(`Script breakdown failed with status ${breakdownResponse.status}: ${errorText}`);
+            }
             result = await breakdownResponse.json();
             break;
 
@@ -109,6 +116,12 @@ serve(async (req) => {
                 })
               }
             );
+            
+            // Check response status before parsing
+            if (!translateResponse.ok) {
+              const errorText = await translateResponse.text();
+              throw new Error(`Translation failed with status ${translateResponse.status}: ${errorText}`);
+            }
             result = await translateResponse.json();
             break;
 

@@ -108,37 +108,72 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     );
 
-    console.log('Checking authorization header...');
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      console.log('No authorization header found');
-      return new Response(JSON.stringify({ error: 'No authorization header' }), {
-        status: 401,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
-    }
-
-    console.log('Verifying user...');
-    const { data: { user }, error: userError } = await supabase.auth.getUser(
-      authHeader.replace('Bearer ', '')
-    );
-
-    if (userError || !user) {
-      console.log('User verification failed:', userError?.message);
-      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-        status: 401,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
-    }
-    console.log('User verified:', user.id);
-
     console.log('Parsing request body...');
     const body = await req.json();
     const scriptText = body.scriptText;
     const projectId = body.projectId;
     const translateTo = body.translateTo || [];
+    const isServiceCall = body.isServiceCall === true;
     jobId = body.jobId; // Assign to outer variable for error handling
-    console.log('Body parsed - jobId:', jobId, 'scriptText length:', scriptText?.length);
+    console.log('Body parsed - jobId:', jobId, 'isServiceCall:', isServiceCall, 'scriptText length:', scriptText?.length);
+
+    let userId: string;
+
+    // Handle service-to-service calls (from trigger-jobs)
+    if (isServiceCall) {
+      console.log('Service-to-service call detected, fetching user from job...');
+      
+      if (!jobId) {
+        return new Response(JSON.stringify({ error: 'jobId required for service calls' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      
+      // Get user_id from the job record
+      const { data: jobData, error: jobFetchError } = await supabase
+        .from('jobs')
+        .select('user_id')
+        .eq('id', jobId)
+        .single();
+      
+      if (jobFetchError || !jobData) {
+        console.log('Failed to fetch job:', jobFetchError?.message);
+        return new Response(JSON.stringify({ error: 'Job not found' }), {
+          status: 404,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      
+      userId = jobData.user_id;
+      console.log('User ID from job:', userId);
+    } else {
+      // Regular user-initiated call - verify JWT
+      console.log('Checking authorization header...');
+      const authHeader = req.headers.get('Authorization');
+      if (!authHeader) {
+        console.log('No authorization header found');
+        return new Response(JSON.stringify({ error: 'No authorization header' }), {
+          status: 401,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+
+      console.log('Verifying user...');
+      const { data: { user }, error: userError } = await supabase.auth.getUser(
+        authHeader.replace('Bearer ', '')
+      );
+
+      if (userError || !user) {
+        console.log('User verification failed:', userError?.message);
+        return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+          status: 401,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      console.log('User verified:', user.id);
+      userId = user.id;
+    }
 
     if (!scriptText || !jobId) {
       return new Response(JSON.stringify({ error: 'scriptText and jobId required' }), {
@@ -442,7 +477,7 @@ ${scriptText}`
 
     // Store breakdown in database
     await supabase.from('breakdowns').insert({
-      user_id: user.id,
+      user_id: userId,
       project_id: projectId || null,
       breakdown: breakdown,
       raw_text: scriptText,
@@ -459,7 +494,7 @@ ${scriptText}`
 
     // Send notification
     await supabase.from('notifications').insert({
-      user_id: user.id,
+      user_id: userId,
       title: 'Script Breakdown Complete',
       message: `Analyzed ${breakdown.statistics.total_scenes} scenes with ${breakdown.statistics.total_characters} characters`,
       type: 'success'

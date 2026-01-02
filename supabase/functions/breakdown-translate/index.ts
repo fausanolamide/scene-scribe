@@ -1,5 +1,4 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import Replicate from "https://esm.sh/replicate@0.25.2";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -7,15 +6,16 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const GROQ_API_KEY = Deno.env.get('GROQ_API_KEY');
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
 
   try {
-    const REPLICATE_API_TOKEN = Deno.env.get('REPLICATE_API_TOKEN');
-    if (!REPLICATE_API_TOKEN) {
-      throw new Error('REPLICATE_API_TOKEN is not set');
+    if (!GROQ_API_KEY) {
+      throw new Error('GROQ_API_KEY is not set');
     }
 
     const supabase = createClient(
@@ -55,84 +55,119 @@ serve(async (req) => {
 
     console.log('Breakdown translate request:', { targetLangs, textLength: scriptText.length });
 
-    // Language code mapping for African languages
-    const languageCodes: Record<string, string> = {
-      'yoruba': 'yor_Latn',
-      'igbo': 'ibo_Latn', 
-      'hausa': 'hau_Latn',
-      'swahili': 'swh_Latn',
-      'amharic': 'amh_Ethi',
-      'french': 'fra_Latn',
-      'portuguese': 'por_Latn',
-      'arabic': 'arb_Arab'
+    // Check user credits (5 credits per translation)
+    const CREDIT_COST = 5;
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('credits_remaining')
+      .eq('id', user.id)
+      .single();
+
+    if (profileError || !profile || profile.credits_remaining < CREDIT_COST) {
+      return new Response(
+        JSON.stringify({ error: `Insufficient credits. Need ${CREDIT_COST} credits for translation.` }),
+        { status: 402, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Deduct credits
+    await supabase
+      .from('profiles')
+      .update({ credits_remaining: profile.credits_remaining - CREDIT_COST })
+      .eq('id', user.id);
+
+    // Language name mapping for prompts
+    const languageNames: Record<string, string> = {
+      'yoruba': 'Yoruba',
+      'igbo': 'Igbo', 
+      'hausa': 'Hausa',
+      'swahili': 'Swahili',
+      'amharic': 'Amharic',
+      'french': 'French',
+      'portuguese': 'Portuguese',
+      'arabic': 'Arabic'
     };
 
-    const replicate = new Replicate({ auth: REPLICATE_API_TOKEN });
     const translations: Record<string, string> = {};
 
-    // Process each target language
+    // Process each target language using Groq LLM
     const targetLanguages = Array.isArray(targetLangs) ? targetLangs : [targetLangs];
     
     for (const targetLang of targetLanguages) {
-      const targetCode = languageCodes[targetLang.toLowerCase()] || targetLang;
+      const languageName = languageNames[targetLang.toLowerCase()] || targetLang;
       
       try {
-        console.log(`Translating to ${targetLang}...`);
+        console.log(`Translating to ${languageName} using Groq...`);
         
-        // Use NLLB-200 model for African language translation
-        const output = await replicate.run(
-          "cjwbw/nllb-200-distilled-600m:f8ba68d90719b6bdf29e2532e4e8dbd83c1d4185e2c3bb0e62cdcdf2ffbe4843",
-          {
-            input: {
-              text: scriptText,
-              source_language: 'eng_Latn',
-              target_language: targetCode,
-              max_length: 2048
-            }
-          }
-        );
-
-        const translatedText = typeof output === 'string' ? output : JSON.stringify(output);
-        translations[targetLang] = translatedText;
-
-        // Store translation in Supabase storage
-        const fileName = `translation_${targetLang}_${Date.now()}.txt`;
-        const filePath = `${user.id}/${fileName}`;
+        // Limit text length for translation (Groq has context limits)
+        const textToTranslate = scriptText.substring(0, 6000);
         
-        try {
-          // Upload to storage bucket
-          const { error: uploadError } = await supabase.storage
-            .from('translations')
-            .upload(filePath, new Blob([translatedText], { type: 'text/plain' }));
+        const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${GROQ_API_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: 'llama-3.3-70b-versatile',
+            messages: [
+              {
+                role: 'system',
+                content: `You are a professional translator specializing in African languages. Translate the following English text to ${languageName}. 
+                
+Provide ONLY the translation, no explanations or notes. Maintain the original formatting, including line breaks and paragraph structure. For film/TV scripts, preserve character names, scene headings (INT./EXT.), and action descriptions format.`
+              },
+              {
+                role: 'user',
+                content: textToTranslate
+              }
+            ],
+            max_tokens: 4000,
+            temperature: 0.3
+          }),
+        });
 
-          if (uploadError) {
-            console.warn('Failed to store translation in storage:', uploadError);
+        if (!response.ok) {
+          const errorBody = await response.text();
+          console.error(`Groq translation error for ${languageName}:`, errorBody);
+          throw new Error(`Translation failed: ${response.status}`);
+        }
+
+        const data = await response.json();
+        const translatedText = data.choices?.[0]?.message?.content || '';
+        
+        if (translatedText) {
+          translations[targetLang] = translatedText;
+          console.log(`Successfully translated to ${languageName}`);
+
+          // Store translation in Supabase
+          const fileName = `translation_${targetLang}_${Date.now()}.txt`;
+          
+          try {
+            await supabase.from('user_assets').insert({
+              user_id: user.id,
+              project_id: projectId || null,
+              filename: fileName,
+              file_url: `data:text/plain;base64,${btoa(unescape(encodeURIComponent(translatedText)))}`,
+              file_type: 'script',
+              storage_path: `translations/${user.id}/${fileName}`,
+              metadata: {
+                originalText: scriptText.substring(0, 100) + '...',
+                sourceLanguage: 'English',
+                targetLanguage: languageName,
+                translationLength: translatedText.length,
+                translationType: 'script_translation',
+                model: 'llama-3.3-70b-versatile'
+              },
+              processing_status: 'completed'
+            });
+          } catch (storageError) {
+            console.warn('Failed to store translation:', storageError);
           }
-
-          // Also store in user_assets table for tracking
-          await supabase.from('user_assets').insert({
-            user_id: user.id,
-            project_id: projectId || null,
-            filename: fileName,
-            file_url: `translations/${filePath}`,
-            file_type: 'script',
-            storage_path: filePath,
-            metadata: {
-              originalText: scriptText.substring(0, 100) + '...',
-              sourceLanguage: 'eng_Latn',
-              targetLanguage: targetLang,
-              translationLength: translatedText.length,
-              translationType: 'script_breakdown'
-            },
-            processing_status: 'completed'
-          });
-
-        } catch (storageError) {
-          console.warn('Failed to store translation:', storageError);
         }
 
       } catch (translationError) {
-        console.error(`Translation failed for ${targetLang}:`, translationError);
+        console.error(`Translation failed for ${languageName}:`, translationError);
         translations[targetLang] = `Translation failed: ${translationError instanceof Error ? translationError.message : String(translationError)}`;
       }
     }
@@ -142,8 +177,8 @@ serve(async (req) => {
     return new Response(JSON.stringify({
       success: true,
       translations: translations,
-      model: "nllb-200-distilled-600m",
-      supportedLanguages: Object.keys(languageCodes)
+      model: "llama-3.3-70b-versatile",
+      supportedLanguages: Object.keys(languageNames)
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 200,

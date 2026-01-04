@@ -68,22 +68,6 @@ export default function MeshGenerator() {
   const [savedModels, setSavedModels] = useState<GeneratedModel[]>([]);
   const [activeTab, setActiveTab] = useState('text-to-3d');
 
-  // Check feature flag access from database
-  const { data: featureAccess, isLoading: accessLoading } = useQuery({
-    queryKey: ["feature-access", user?.id, "mesh_generator"],
-    queryFn: async () => {
-      if (!user?.id) return false;
-      const { data, error } = await supabase
-        .from("feature_flags")
-        .select("enabled")
-        .eq("user_id", user.id)
-        .eq("feature_name", "mesh_generator")
-        .single();
-      if (error) return false;
-      return data?.enabled ?? false;
-    },
-    enabled: !!user?.id,
-  });
 
   // Load saved models from localStorage
   useEffect(() => {
@@ -110,10 +94,6 @@ export default function MeshGenerator() {
   };
 
   const handleGenerate = async (type: 'text' | 'image') => {
-    if (!featureAccess) {
-      toast.error('Access denied - Contact admin for feature access');
-      return;
-    }
 
     if (type === 'text' && !textPrompt.trim()) {
       toast.error('Please enter a text prompt');
@@ -197,32 +177,7 @@ export default function MeshGenerator() {
     );
   }
 
-  if (accessLoading) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-8">
-        <Card className="w-full max-w-md">
-          <CardContent className="p-8 text-center">
-            <p className="text-muted-foreground">Verifying access...</p>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
 
-  if (!featureAccess) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-8">
-        <Card className="w-full max-w-md">
-          <CardHeader>
-            <CardTitle className="text-destructive">Access Restricted</CardTitle>
-            <CardDescription>
-              This feature is currently in closed testing. Contact admin for access.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white p-6">

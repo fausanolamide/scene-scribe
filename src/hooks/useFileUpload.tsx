@@ -92,8 +92,9 @@ export function useFileUpload() {
       // Get public or signed URL based on bucket
       let publicUrl: string;
       
-      if (bucket === 'uploads') {
-        // Public bucket - get public URL
+      // Use public URLs for buckets that need external access (uploads, audio-uploads)
+      if (bucket === 'uploads' || bucket === 'audio-uploads') {
+        // Public bucket - get public URL (Replicate needs public URLs)
         const { data: urlData } = supabase.storage
           .from(bucket)
           .getPublicUrl(filePath);

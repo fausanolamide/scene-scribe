@@ -109,7 +109,18 @@ export default function AudioCleanup() {
         headers: { Authorization: `Bearer ${authToken}` }
       });
 
-      if (error) throw error;
+      console.log('Edge function response:', { data, error });
+
+      if (error) {
+        // Try to extract more details from the error
+        const errorDetails = error.context?.body || error.message || JSON.stringify(error);
+        console.error('Edge function error details:', errorDetails);
+        throw new Error(typeof errorDetails === 'string' ? errorDetails : JSON.stringify(errorDetails));
+      }
+
+      if (data?.error) {
+        throw new Error(data.error);
+      }
 
       if (data?.job_id) {
         setCurrentJobId(data.job_id);

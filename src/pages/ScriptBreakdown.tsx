@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { jsPDF } from 'jspdf';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -7,16 +8,45 @@ import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Progress } from '@/components/ui/progress';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { 
   FileText, Upload, Loader2, Film, Users, Wrench, 
   MapPin, Download, Languages, Trash2, CheckCircle2,
-  Shirt, Sparkles, Clapperboard, AlertCircle
+  Shirt, Sparkles, Clapperboard, AlertCircle, ChevronDown, Eye
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useJobStatus } from '@/hooks/useJobStatus';
+
+interface Translation {
+  id: string;
+  language: string;
+  translated_text: string;
+  file_path: string | null;
+  created_at: string;
+}
 
 interface ComprehensiveBreakdown {
   scenes: any[];
@@ -49,9 +79,22 @@ export default function ScriptBreakdown() {
   const [currentJobId, setCurrentJobId] = useState<string | null>(null);
   const [breakdowns, setBreakdowns] = useState<any[]>([]);
   const [selectedBreakdown, setSelectedBreakdown] = useState<ComprehensiveBreakdown | null>(null);
+  const [selectedBreakdownId, setSelectedBreakdownId] = useState<string | null>(null);
   const [translationLangs, setTranslationLangs] = useState<string[]>([]);
   const [processingStep, setProcessingStep] = useState('');
   const [progress, setProgress] = useState(0);
+  const [translations, setTranslations] = useState<Translation[]>([]);
+  const [isTranslating, setIsTranslating] = useState(false);
+  const [showTranslateDialog, setShowTranslateDialog] = useState(false);
+  const [postTranslateLangs, setPostTranslateLangs] = useState<string[]>([]);
+  const [expandedTranslation, setExpandedTranslation] = useState<string | null>(null);
+  
+  // New UX states
+  const [activeTab, setActiveTab] = useState('upload');
+  const [translatedScripts, setTranslatedScripts] = useState<Record<string, string>>({});
+  const [selectedTranslateLanguage, setSelectedTranslateLanguage] = useState('');
+  const [movieName, setMovieName] = useState('');
+  const [showPdfDialog, setShowPdfDialog] = useState(false);
   
   const { job, isPolling } = useJobStatus(currentJobId);
   
@@ -60,6 +103,10 @@ export default function ScriptBreakdown() {
     { code: 'igbo', name: 'Igbo' },
     { code: 'hausa', name: 'Hausa' },
     { code: 'swahili', name: 'Swahili' },
+    { code: 'amharic', name: 'Amharic' },
+    { code: 'french', name: 'French' },
+    { code: 'portuguese', name: 'Portuguese' },
+    { code: 'arabic', name: 'Arabic' },
   ];
 
   useEffect(() => {
@@ -67,6 +114,12 @@ export default function ScriptBreakdown() {
       loadBreakdowns();
     }
   }, [user]);
+
+  useEffect(() => {
+    if (selectedBreakdownId) {
+      loadTranslations(selectedBreakdownId);
+    }
+  }, [selectedBreakdownId]);
 
   useEffect(() => {
     if (job) {
@@ -78,7 +131,16 @@ export default function ScriptBreakdown() {
         setCurrentJobId(null);
         setProgress(100);
         toast.success('Script breakdown completed!');
-        loadBreakdowns();
+        
+        // Clear the script text and translation selections
+        setScriptText('');
+        setTranslationLangs([]);
+        setTranslatedScripts({});
+        
+        // Load breakdowns and navigate to results
+        loadBreakdowns().then(() => {
+          setActiveTab('results');
+        });
       } else if (job.status === 'failed') {
         setIsProcessing(false);
         setCurrentJobId(null);
@@ -87,6 +149,21 @@ export default function ScriptBreakdown() {
       }
     }
   }, [job]);
+
+  const loadTranslations = async (breakdownId: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('translations')
+        .select('*')
+        .eq('breakdown_id', breakdownId)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      setTranslations(data || []);
+    } catch (error: any) {
+      console.error('Failed to load translations:', error);
+    }
+  };
 
   const loadBreakdowns = async () => {
     try {
@@ -102,6 +179,7 @@ export default function ScriptBreakdown() {
       
       if (data && data.length > 0 && !selectedBreakdown) {
         setSelectedBreakdown(data[0].breakdown as unknown as ComprehensiveBreakdown);
+        setSelectedBreakdownId(data[0].id);
       }
     } catch (error: any) {
       console.error('Failed to load breakdowns:', error);
@@ -199,46 +277,444 @@ export default function ScriptBreakdown() {
     toast.success('Breakdown exported to CSV');
   };
 
-  const exportToPDF = () => {
+  const exportToPDF = (movieName: string = 'Untitled Project') => {
     if (!selectedBreakdown) return;
 
-    let text = '=== SCRIPT BREAKDOWN ===\n\n';
-    text += `Total Scenes: ${selectedBreakdown.statistics.total_scenes}\n`;
-    text += `Total Pages: ${selectedBreakdown.statistics.total_pages.toFixed(2)}\n`;
-    text += `Characters: ${selectedBreakdown.statistics.total_characters}\n`;
-    text += `Locations: ${selectedBreakdown.statistics.total_locations}\n`;
-    text += `Estimated Shooting Days: ${selectedBreakdown.statistics.shooting_days_estimate}\n\n`;
-
-    text += '=== CHARACTERS ===\n';
-    selectedBreakdown.characters.forEach(char => {
-      text += `${char.name} (${char.type}) - ${char.scene_count} scenes\n`;
+    const doc = new jsPDF();
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 15;
+    const contentWidth = pageWidth - margin * 2;
+    const currentDate = new Date().toLocaleDateString('en-US', { 
+      year: 'numeric', month: 'long', day: 'numeric' 
     });
+    let yPos = margin;
+    let pageNumber = 1;
 
-    text += '\n=== LOCATIONS ===\n';
-    selectedBreakdown.locations.forEach(loc => {
-      text += `${loc.name} (${loc.int_ext}) - ${loc.scenes.length} scenes\n`;
+    // Helper: Add page header
+    const addPageHeader = () => {
+      doc.setFontSize(8);
+      doc.setTextColor(120);
+      doc.text(`${movieName} - Script Breakdown`, margin, 10);
+      doc.text(currentDate, pageWidth - margin - 30, 10);
+    };
+
+    // Helper: Add page footer
+    const addPageFooter = () => {
+      doc.setFontSize(8);
+      doc.setTextColor(120);
+      doc.text('Generated by Nolly AI', margin, pageHeight - 8);
+      doc.text(`Page ${pageNumber}`, pageWidth - margin - 10, pageHeight - 8);
+    };
+
+    // Helper: Check if we need new page
+    const checkNewPage = (neededHeight: number) => {
+      if (yPos + neededHeight > pageHeight - 20) {
+        addPageFooter();
+        doc.addPage();
+        pageNumber++;
+        addPageHeader();
+        yPos = 20;
+      }
+    };
+
+    // Helper: Draw table
+    const drawTable = (headers: string[], rows: string[][], colWidths: number[]) => {
+      const rowHeight = 8;
+      const headerHeight = 10;
+      
+      checkNewPage(headerHeight + rowHeight * Math.min(rows.length, 5));
+      
+      // Header
+      doc.setFillColor(41, 37, 36); // Dark brown/black
+      doc.rect(margin, yPos, contentWidth, headerHeight, 'F');
+      doc.setTextColor(255);
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'bold');
+      
+      let xPos = margin + 3;
+      headers.forEach((header, i) => {
+        doc.text(header, xPos, yPos + 7);
+        xPos += colWidths[i];
+      });
+      yPos += headerHeight;
+      
+      // Rows
+      doc.setTextColor(0);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      
+      rows.forEach((row, rowIdx) => {
+        checkNewPage(rowHeight);
+        
+        // Alternate row colors
+        if (rowIdx % 2 === 0) {
+          doc.setFillColor(245, 245, 245);
+          doc.rect(margin, yPos, contentWidth, rowHeight, 'F');
+        }
+        
+        xPos = margin + 3;
+        row.forEach((cell, i) => {
+          const truncated = cell.length > 35 ? cell.substring(0, 32) + '...' : cell;
+          doc.text(truncated, xPos, yPos + 6);
+          xPos += colWidths[i];
+        });
+        yPos += rowHeight;
+      });
+      
+      yPos += 5;
+    };
+
+    // Helper: Section title (starts on new page)
+    const addSectionTitle = (title: string) => {
+      // Start new page for each section
+      addPageFooter();
+      doc.addPage();
+      pageNumber++;
+      addPageHeader();
+      yPos = 25;
+      
+      doc.setFontSize(18);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(41, 37, 36);
+      doc.text(title, margin, yPos);
+      yPos += 10;
+      doc.setDrawColor(200);
+      doc.line(margin, yPos, pageWidth - margin, yPos);
+      yPos += 10;
+    };
+
+    // ========== PAGE 1: COVER & OVERVIEW ==========
+    addPageHeader();
+    
+    // Title Section
+    doc.setFontSize(28);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(41, 37, 36);
+    doc.text(movieName, margin, 45);
+    
+    doc.setFontSize(16);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(100);
+    doc.text('Script Breakdown Report', margin, 55);
+    
+    doc.setFontSize(10);
+    doc.text(`Generated: ${currentDate}`, margin, 65);
+    doc.text('Powered by Nolly AI', margin, 72);
+    
+    yPos = 90;
+    
+    // Statistics Overview Box
+    doc.setFillColor(249, 250, 251);
+    doc.roundedRect(margin, yPos, contentWidth, 50, 3, 3, 'F');
+    doc.setDrawColor(229, 231, 235);
+    doc.roundedRect(margin, yPos, contentWidth, 50, 3, 3, 'S');
+    
+    const stats = selectedBreakdown.statistics || {};
+    const statItems = [
+      { label: 'Total Scenes', value: String(stats.total_scenes || 0) },
+      { label: 'Est. Pages', value: (stats.total_pages || 0).toFixed(1) },
+      { label: 'Characters', value: String(stats.total_characters || 0) },
+      { label: 'Locations', value: String(stats.total_locations || 0) },
+      { label: 'Shooting Days', value: String(stats.shooting_days_estimate || 0) },
+    ];
+    
+    const statWidth = contentWidth / statItems.length;
+    doc.setFontSize(20);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(41, 37, 36);
+    
+    statItems.forEach((stat, i) => {
+      const x = margin + statWidth * i + statWidth / 2;
+      doc.text(stat.value, x, yPos + 22, { align: 'center' });
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(100);
+      doc.text(stat.label, x, yPos + 35, { align: 'center' });
+      doc.setFontSize(20);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(41, 37, 36);
     });
+    
+    yPos = 155;
+    
+    // ========== CHARACTERS TABLE ==========
+    addSectionTitle('Characters');
+    if (selectedBreakdown.characters?.length > 0) {
+      const charHeaders = ['Character Name', 'Type', 'Scenes'];
+      const charRows = selectedBreakdown.characters.map(char => [
+        char.name || '',
+        char.type || 'supporting',
+        String(char.scene_count || 0)
+      ]);
+      drawTable(charHeaders, charRows, [80, 60, 40]);
+    } else {
+      doc.setFontSize(10);
+      doc.setTextColor(100);
+      doc.text('No characters identified', margin, yPos);
+      yPos += 10;
+    }
+    
+    // ========== LOCATIONS TABLE ==========
+    addSectionTitle('Locations');
+    if (selectedBreakdown.locations?.length > 0) {
+      const locHeaders = ['Location', 'INT/EXT', 'Scenes'];
+      const locRows = selectedBreakdown.locations.map(loc => [
+        loc.name || '',
+        loc.int_ext || 'N/A',
+        String((loc.scenes || []).length)
+      ]);
+      drawTable(locHeaders, locRows, [90, 50, 40]);
+    } else {
+      doc.setFontSize(10);
+      doc.setTextColor(100);
+      doc.text('No locations identified', margin, yPos);
+      yPos += 10;
+    }
+    
+    // ========== PROPS ==========
+    if ((selectedBreakdown.props || []).length > 0) {
+      addSectionTitle('Props');
+      const propsHeaders = ['Prop Name', 'Scenes Used'];
+      const propsRows = (selectedBreakdown.props || []).map(prop => [
+        prop.name || '',
+        (prop.scenes || []).join(', ') || 'N/A'
+      ]);
+      drawTable(propsHeaders, propsRows, [100, 80]);
+    }
+    
+    // ========== VFX REQUIREMENTS ==========
+    if ((selectedBreakdown.vfx_requirements || []).length > 0) {
+      addSectionTitle('VFX Requirements');
+      const vfxHeaders = ['Effect Type', 'Complexity', 'Scenes'];
+      const vfxRows = (selectedBreakdown.vfx_requirements || []).map(vfx => [
+        vfx.type || '',
+        vfx.complexity || 'medium',
+        (vfx.scenes || []).join(', ') || 'N/A'
+      ]);
+      drawTable(vfxHeaders, vfxRows, [80, 50, 50]);
+    }
+    
+    // ========== PRODUCTION REQUIREMENTS ==========
+    const prodReqs = selectedBreakdown.production_requirements;
+    if (prodReqs) {
+      const hasAnyReqs = (prodReqs.stunts?.length || 0) > 0 ||
+                         (prodReqs.vehicles?.length || 0) > 0 ||
+                         (prodReqs.animals?.length || 0) > 0 ||
+                         (prodReqs.children || 0) > 0 ||
+                         (prodReqs.special_equipment?.length || 0) > 0;
+      
+      if (hasAnyReqs) {
+        addSectionTitle('Production Requirements');
+        const reqItems: string[][] = [];
+        
+        if ((prodReqs.stunts?.length || 0) > 0) {
+          reqItems.push(['Stunts', (prodReqs.stunts || []).join(', ')]);
+        }
+        if ((prodReqs.vehicles?.length || 0) > 0) {
+          reqItems.push(['Vehicles', (prodReqs.vehicles || []).join(', ')]);
+        }
+        if ((prodReqs.animals?.length || 0) > 0) {
+          reqItems.push(['Animals', (prodReqs.animals || []).join(', ')]);
+        }
+        if ((prodReqs.children || 0) > 0) {
+          reqItems.push(['Children Required', String(prodReqs.children)]);
+        }
+        if ((prodReqs.special_equipment?.length || 0) > 0) {
+          reqItems.push(['Special Equipment', (prodReqs.special_equipment || []).join(', ')]);
+        }
+        
+        drawTable(['Requirement', 'Details'], reqItems, [60, 120]);
+      }
+    }
+    
+    // Add final page footer
+    addPageFooter();
+    
+    // Save
+    const sanitizedName = movieName.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
+    doc.save(`${sanitizedName}_breakdown_${Date.now()}.pdf`);
+    toast.success('PDF exported successfully!');
+  };
 
-    text += '\n=== VFX REQUIREMENTS ===\n';
-    (selectedBreakdown.vfx_requirements || []).forEach(vfx => {
-      text += `${vfx.type} (${vfx.complexity}) - Scenes: ${(vfx.scenes || []).join(', ')}\n`;
-    });
+  const handleTranslateBreakdown = async () => {
+    if (!selectedBreakdownId || postTranslateLangs.length === 0) {
+      toast.error('Please select at least one language');
+      return;
+    }
 
-    text += '\n=== PRODUCTION REQUIREMENTS ===\n';
-    const prodReqs = selectedBreakdown.production_requirements || {};
-    text += `Stunts: ${(prodReqs.stunts || []).join(', ') || 'None'}\n`;
-    text += `Animals: ${(prodReqs.animals || []).join(', ') || 'None'}\n`;
-    text += `Children: ${prodReqs.children || 0}\n`;
-    text += `Vehicles: ${(prodReqs.vehicles || []).join(', ') || 'None'}\n`;
+    // Find the breakdown to get the raw text
+    const breakdown = breakdowns.find(b => b.id === selectedBreakdownId);
+    if (!breakdown?.raw_text) {
+      toast.error('No script text available for translation');
+      return;
+    }
 
-    const blob = new Blob([text], { type: 'text/plain' });
+    setIsTranslating(true);
+    setShowTranslateDialog(false);
+
+    try {
+      const authToken = (await supabase.auth.getSession()).data.session?.access_token;
+      
+      if (!authToken) {
+        throw new Error('Authentication required');
+      }
+
+      const { data, error } = await supabase.functions.invoke('breakdown-translate', {
+        body: {
+          scriptText: breakdown.raw_text,
+          targetLangs: postTranslateLangs,
+          projectId: breakdown.project_id || null
+        },
+        headers: {
+          Authorization: `Bearer ${authToken}`
+        }
+      });
+
+      if (error) throw error;
+
+      toast.success(`Translated to ${postTranslateLangs.length} language(s)!`);
+      setPostTranslateLangs([]);
+      
+      // Reload translations
+      await loadTranslations(selectedBreakdownId);
+      
+    } catch (error: any) {
+      console.error('Translation error:', error);
+      toast.error(`Translation failed: ${error.message}`);
+    } finally {
+      setIsTranslating(false);
+    }
+  };
+
+  const downloadTranslation = (translation: Translation) => {
+    const blob = new Blob([translation.translated_text], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `breakdown_${Date.now()}.txt`;
+    a.download = `translation_${translation.language}_${Date.now()}.txt`;
     a.click();
     URL.revokeObjectURL(url);
-    toast.success('Breakdown exported');
+    toast.success('Translation downloaded!');
+  };
+
+  // Standalone script translation (on Upload tab)
+  const handleTranslateScript = async () => {
+    if (!scriptText.trim()) {
+      toast.error('Please enter script text first');
+      return;
+    }
+
+    if (!selectedTranslateLanguage) {
+      toast.error('Please select a target language');
+      return;
+    }
+
+    setIsTranslating(true);
+
+    try {
+      const authToken = (await supabase.auth.getSession()).data.session?.access_token;
+      
+      if (!authToken) {
+        throw new Error('Authentication required');
+      }
+
+      const { data, error } = await supabase.functions.invoke('breakdown-translate', {
+        body: {
+          scriptText: scriptText.trim(),
+          targetLangs: [selectedTranslateLanguage],
+          projectId: null
+        },
+        headers: {
+          Authorization: `Bearer ${authToken}`
+        }
+      });
+
+      if (error) throw error;
+
+      // Get the translation for the selected language
+      const translation = data.translations?.[selectedTranslateLanguage];
+      if (translation) {
+        // Store in local state for display
+        setTranslatedScripts(prev => ({
+          ...prev,
+          [selectedTranslateLanguage]: translation
+        }));
+        
+        const langName = africanLanguages.find(l => l.code === selectedTranslateLanguage)?.name || selectedTranslateLanguage;
+        toast.success(`Translated to ${langName}!`);
+      } else {
+        throw new Error('No translation received');
+      }
+      
+    } catch (error: any) {
+      console.error('Translation error:', error);
+      toast.error(`Translation failed: ${error.message}`);
+    } finally {
+      setIsTranslating(false);
+    }
+  };
+
+  const downloadTranslatedScript = (langCode: string, text: string, format: 'txt' | 'pdf' = 'txt') => {
+    const langName = africanLanguages.find(l => l.code === langCode)?.name || langCode;
+    const timestamp = new Date().toLocaleDateString();
+    
+    if (format === 'pdf') {
+      const doc = new jsPDF();
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const margin = 20;
+      const maxWidth = pageWidth - margin * 2;
+      let yPosition = margin;
+      
+      // Title
+      doc.setFontSize(18);
+      doc.setFont('helvetica', 'bold');
+      doc.text('Translated Script', margin, yPosition);
+      yPosition += 10;
+      
+      // Subtitle with language and date
+      doc.setFontSize(12);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(100);
+      doc.text(`Language: ${langName} • Generated: ${timestamp}`, margin, yPosition);
+      yPosition += 15;
+      
+      // Divider line
+      doc.setDrawColor(200);
+      doc.line(margin, yPosition, pageWidth - margin, yPosition);
+      yPosition += 10;
+      
+      // Content
+      doc.setTextColor(0);
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'normal');
+      
+      // Split text into lines that fit the page width
+      const lines = doc.splitTextToSize(text, maxWidth);
+      const lineHeight = 6;
+      
+      for (const line of lines) {
+        if (yPosition + lineHeight > pageHeight - margin) {
+          doc.addPage();
+          yPosition = margin;
+        }
+        doc.text(line, margin, yPosition);
+        yPosition += lineHeight;
+      }
+      
+      doc.save(`script_${langName.toLowerCase()}_${Date.now()}.pdf`);
+      toast.success('PDF downloaded!');
+    } else {
+      const blob = new Blob([text], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `script_${langName.toLowerCase()}_${Date.now()}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success('Text file downloaded!');
+    }
   };
 
   return (
@@ -255,9 +731,9 @@ export default function ScriptBreakdown() {
         </div>
       </div>
 
-      <Tabs defaultValue="upload" className="w-full">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="upload">Upload & Generate</TabsTrigger>
+          <TabsTrigger value="upload">Upload & Translate</TabsTrigger>
           <TabsTrigger value="results">Results & Export</TabsTrigger>
         </TabsList>
 
@@ -296,30 +772,6 @@ export default function ScriptBreakdown() {
                 </p>
               </div>
 
-              <div>
-                <Label>Translation Languages (Optional)</Label>
-                <div className="flex flex-wrap gap-2 mt-2">
-                  {africanLanguages.map(lang => (
-                    <div key={lang.code} className="flex items-center space-x-2">
-                      <Checkbox
-                        id={lang.code}
-                        checked={translationLangs.includes(lang.code)}
-                        onCheckedChange={(checked) => {
-                          if (checked) {
-                            setTranslationLangs([...translationLangs, lang.code]);
-                          } else {
-                            setTranslationLangs(translationLangs.filter(l => l !== lang.code));
-                          }
-                        }}
-                      />
-                      <label htmlFor={lang.code} className="text-sm cursor-pointer">
-                        {lang.name}
-                      </label>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
               {isProcessing && (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-sm">
@@ -350,7 +802,112 @@ export default function ScriptBreakdown() {
               </Button>
               
               <p className="text-xs text-muted-foreground text-center">
-                Cost: ~₦150 per 10-page script • Uses GPT-4.1-mini & GPT-4o-mini
+                Cost: ~₦150 per 10-page script • Uses Groq LLM
+              </p>
+            </CardContent>
+          </Card>
+
+          {/* Translate Script Section */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Languages className="h-5 w-5" />
+                Translate Script
+              </CardTitle>
+              <CardDescription>
+                Translate your script to African languages before breakdown
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex gap-4 items-end">
+                <div className="flex-1">
+                  <Label>Target Language</Label>
+                  <Select value={selectedTranslateLanguage} onValueChange={setSelectedTranslateLanguage}>
+                    <SelectTrigger className="mt-1">
+                      <SelectValue placeholder="Select language" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {africanLanguages.map(lang => (
+                        <SelectItem key={lang.code} value={lang.code}>
+                          {lang.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button 
+                  onClick={handleTranslateScript}
+                  disabled={isTranslating || !scriptText.trim() || !selectedTranslateLanguage}
+                >
+                  {isTranslating ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Translating...
+                    </>
+                  ) : (
+                    <>
+                      <Languages className="h-4 w-4 mr-2" />
+                      Translate
+                    </>
+                  )}
+                </Button>
+              </div>
+
+              {Object.keys(translatedScripts).length > 0 && (
+                <div className="space-y-3 pt-4 border-t">
+                  <Label>Translations</Label>
+                  {Object.entries(translatedScripts).map(([langCode, text]) => (
+                    <Collapsible key={langCode}>
+                      <div className="flex items-center justify-between p-3 border rounded-lg bg-muted/30">
+                        <div className="flex items-center gap-3">
+                          <Badge variant="secondary">
+                            {africanLanguages.find(l => l.code === langCode)?.name || langCode}
+                          </Badge>
+                          <span className="text-sm text-muted-foreground">
+                            {text.length.toLocaleString()} chars
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <CollapsibleTrigger asChild>
+                            <Button variant="ghost" size="sm">
+                              <Eye className="h-4 w-4 mr-1" />
+                              View
+                            </Button>
+                          </CollapsibleTrigger>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="outline" size="sm">
+                                <Download className="h-4 w-4 mr-1" />
+                                <ChevronDown className="h-3 w-3" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => downloadTranslatedScript(langCode, text, 'txt')}>
+                                <FileText className="h-4 w-4 mr-2" />
+                                Download as TXT
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => downloadTranslatedScript(langCode, text, 'pdf')}>
+                                <FileText className="h-4 w-4 mr-2" />
+                                Download as PDF
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      </div>
+                      <CollapsibleContent>
+                        <div className="mt-2 p-3 bg-muted rounded-lg max-h-60 overflow-y-auto">
+                          <pre className="text-sm whitespace-pre-wrap font-sans">
+                            {text}
+                          </pre>
+                        </div>
+                      </CollapsibleContent>
+                    </Collapsible>
+                  ))}
+                </div>
+              )}
+
+              <p className="text-xs text-muted-foreground">
+                Cost: 5 credits per translation • Powered by Groq LLM
               </p>
             </CardContent>
           </Card>
@@ -381,10 +938,46 @@ export default function ScriptBreakdown() {
                     <Download className="h-4 w-4 mr-2" />
                     CSV
                   </Button>
-                  <Button variant="outline" onClick={exportToPDF}>
-                    <Download className="h-4 w-4 mr-2" />
-                    Text
-                  </Button>
+                  <Dialog open={showPdfDialog} onOpenChange={setShowPdfDialog}>
+                    <DialogTrigger asChild>
+                      <Button variant="outline">
+                        <Download className="h-4 w-4 mr-2" />
+                        PDF
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent>
+                      <DialogHeader>
+                        <DialogTitle>Export to PDF</DialogTitle>
+                        <DialogDescription>
+                          Enter the movie/project name for the breakdown report.
+                        </DialogDescription>
+                      </DialogHeader>
+                      <div className="py-4">
+                        <Label htmlFor="movie-name">Movie/Project Name</Label>
+                        <Input
+                          id="movie-name"
+                          value={movieName}
+                          onChange={(e) => setMovieName(e.target.value)}
+                          placeholder="Enter movie name..."
+                          className="mt-2"
+                        />
+                      </div>
+                      <DialogFooter>
+                        <Button variant="outline" onClick={() => setShowPdfDialog(false)}>
+                          Cancel
+                        </Button>
+                        <Button 
+                          onClick={() => {
+                            exportToPDF(movieName || 'Untitled Project');
+                            setShowPdfDialog(false);
+                          }}
+                        >
+                          <Download className="h-4 w-4 mr-2" />
+                          Export PDF
+                        </Button>
+                      </DialogFooter>
+                    </DialogContent>
+                  </Dialog>
                 </div>
               </div>
 

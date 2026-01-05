@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
 import Waitlist from "./pages/Waitlist";
@@ -33,11 +35,7 @@ function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-      </div>
-    );
+    return <LoadingSpinner fullPage text="Loading NollyAI..." />;
   }
 
   if (!user) {
@@ -62,42 +60,44 @@ function AppLayout({ children }: { children: React.ReactNode }) {
 }
 
 const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <BrowserRouter>
-        <AuthProvider>
-          <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-            <AppLayout>
-              <Routes>
-                <Route path="/" element={<Index />} />
-                <Route path="/auth" element={<Auth />} />
-                <Route path="/reset-password" element={<ResetPassword />} />
-                <Route path="/waitlist" element={<Waitlist />} />
-                <Route path="/studio-waitlist" element={<StudioWaitlist />} />
-                <Route path="/dashboard" element={<Dashboard />} />
-                <Route path="/project/:id" element={<ProjectWorkspace />} />
-                <Route path="/ai-chat" element={<AIChat />} />
-                <Route path="/audio-cleanup" element={<AudioCleanup />} />
-                <Route path="/vfx-animation" element={<VFXAnimation />} />
-                <Route path="/vfx-animation/:projectId" element={<VFXAnimation />} />
-                <Route path="/mesh-generator" element={<MeshGenerator />} />
-                <Route path="/motion-generator" element={<MotionGenerator />} />
-                <Route path="/storyboard" element={<Storyboard />} />
-                <Route path="/script-breakdown" element={<ScriptBreakdown />} />
-                <Route path="/payment" element={<Payment />} />
-                <Route path="/settings" element={<Settings />} />
-                <Route path="/jobs" element={<Jobs />} />
-                <Route path="/admin" element={<Admin />} />
-                <Route path="*" element={<NotFound />} />
-              </Routes>
-            </AppLayout>
-          </ThemeProvider>
-        </AuthProvider>
-      </BrowserRouter>
-    </TooltipProvider>
-  </QueryClientProvider>
+  <ErrorBoundary>
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <Toaster />
+        <Sonner />
+        <BrowserRouter>
+          <AuthProvider>
+            <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+              <AppLayout>
+                <Routes>
+                  <Route path="/" element={<Index />} />
+                  <Route path="/auth" element={<Auth />} />
+                  <Route path="/reset-password" element={<ResetPassword />} />
+                  <Route path="/waitlist" element={<Waitlist />} />
+                  <Route path="/studio-waitlist" element={<StudioWaitlist />} />
+                  <Route path="/dashboard" element={<Dashboard />} />
+                  <Route path="/project/:id" element={<ProjectWorkspace />} />
+                  <Route path="/ai-chat" element={<AIChat />} />
+                  <Route path="/audio-cleanup" element={<AudioCleanup />} />
+                  <Route path="/vfx-animation" element={<VFXAnimation />} />
+                  <Route path="/vfx-animation/:projectId" element={<VFXAnimation />} />
+                  <Route path="/mesh-generator" element={<MeshGenerator />} />
+                  <Route path="/motion-generator" element={<MotionGenerator />} />
+                  <Route path="/storyboard" element={<Storyboard />} />
+                  <Route path="/script-breakdown" element={<ScriptBreakdown />} />
+                  <Route path="/payment" element={<Payment />} />
+                  <Route path="/settings" element={<Settings />} />
+                  <Route path="/jobs" element={<Jobs />} />
+                  <Route path="/admin" element={<Admin />} />
+                  <Route path="*" element={<NotFound />} />
+                </Routes>
+              </AppLayout>
+            </ThemeProvider>
+          </AuthProvider>
+        </BrowserRouter>
+      </TooltipProvider>
+    </QueryClientProvider>
+  </ErrorBoundary>
 );
 
 export default App;

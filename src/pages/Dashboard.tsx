@@ -7,6 +7,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
+import { PageHeader } from '@/components/ui/page-header';
+import { EmptyState } from '@/components/ui/empty-state';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
@@ -104,24 +106,30 @@ function DashboardContent() {
 
   return (
     <div className="flex-1 space-y-4 p-4 md:p-8">
-      <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-        <div>
-          <h2 className="text-3xl font-bold text-foreground">{t('projects')}</h2>
-          <p className="text-muted-foreground">
-            {t('manage_projects')}
-          </p>
-        </div>
-        
-        <div className="flex flex-col sm:flex-row gap-4 items-start">
-          <TokenDisplay />
-          
-          <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-              <Button className="gap-2">
-                <Plus className="h-4 w-4" />
-                {t('new_project')}
-              </Button>
-            </DialogTrigger>
+      <PageHeader
+        icon={FolderOpen}
+        title={t('projects')}
+        description={t('manage_projects')}
+        actions={
+          <div className="flex flex-col sm:flex-row gap-4 items-start">
+            <TokenDisplay />
+            <Dialog open={open} onOpenChange={setOpen}>
+              <DialogTrigger asChild>
+                <Button className="gap-2">
+                  <Plus className="h-4 w-4" />
+                  {t('new_project')}
+                </Button>
+              </DialogTrigger>
+            </Dialog>
+          </div>
+        }
+      />
+
+      {/* Create Project Dialog */}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger asChild>
+          <span className="hidden" />
+        </DialogTrigger>
           <DialogContent className="sm:max-w-[425px]">
             <DialogHeader>
               <DialogTitle>{t('create_new_project')}</DialogTitle>
@@ -161,10 +169,8 @@ function DashboardContent() {
                 </Button>
               </div>
             </form>
-          </DialogContent>
-          </Dialog>
-        </div>
-      </div>
+        </DialogContent>
+      </Dialog>
 
       {isLoading ? (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -213,17 +219,13 @@ function DashboardContent() {
           ))}
         </div>
       ) : (
-        <div className="text-center py-12">
-          <FolderOpen className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-          <h3 className="text-lg font-semibold mb-2">{t('no_projects_yet')}</h3>
-          <p className="text-muted-foreground mb-4">
-            {t('create_first_project_hint')}
-          </p>
-          <Button onClick={() => setOpen(true)} className="gap-2">
-            <Plus className="h-4 w-4" />
-            {t('create_first_project')}
-          </Button>
-        </div>
+        <EmptyState
+          icon={FolderOpen}
+          title={t('no_projects_yet')}
+          description={t('create_first_project_hint')}
+          actionLabel={t('create_first_project')}
+          onAction={() => setOpen(true)}
+        />
       )}
     </div>
   );

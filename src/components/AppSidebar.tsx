@@ -1,4 +1,4 @@
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { 
   FolderOpen, 
   Settings, 
@@ -54,7 +54,13 @@ export function AppSidebar() {
   const { user, signOut } = useAuth();
   const { tier, getTierLabel, getTierColor, canAccessFeature, hasFullAccess } = useUserTier();
   const location = useLocation();
+  const navigate = useNavigate();
   const currentPath = location.pathname;
+
+  const handleSignOut = async () => {
+    await signOut();
+    navigate('/auth', { replace: true });
+  };
 
   // Check if user is admin
   const { data: userRoles } = useQuery({
@@ -183,7 +189,7 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton onClick={signOut}>
+                <SidebarMenuButton onClick={handleSignOut}>
                   <LogOut className="h-4 w-4" />
                   <span>Sign Out</span>
                 </SidebarMenuButton>

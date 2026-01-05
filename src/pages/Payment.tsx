@@ -33,22 +33,17 @@ export default function Payment() {
     }
   }, [searchParams, verifyPayment, navigate]);
 
+  // Redirect to auth page if not authenticated
+  useEffect(() => {
+    if (!user) {
+      navigate('/auth', { replace: true });
+    }
+  }, [user, navigate]);
+
   if (!user) {
     return (
-      <div className="flex-1 flex items-center justify-center p-4 md:p-8">
-        <Card className="max-w-sm w-full">
-          <CardHeader className="text-center">
-            <CardTitle>Sign In Required</CardTitle>
-            <CardDescription>
-              Please sign in to purchase tokens
-            </CardDescription>
-          </CardHeader>
-          <CardFooter>
-            <Button onClick={() => navigate('/auth')} className="w-full">
-              Sign In
-            </Button>
-          </CardFooter>
-        </Card>
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
       </div>
     );
   }

@@ -26,7 +26,8 @@ export default function ProjectWorkspace() {
   }>();
   const navigate = useNavigate();
   const {
-    user
+    user,
+    loading
   } = useAuth();
   const {
     toast
@@ -36,6 +37,21 @@ export default function ProjectWorkspace() {
     t
   } = useTranslation();
   const [selectedTab, setSelectedTab] = useState('assets');
+
+  // Redirect to auth page if not authenticated
+  useEffect(() => {
+    if (!loading && !user) {
+      navigate('/auth', { replace: true });
+    }
+  }, [user, loading, navigate]);
+
+  if (loading || !user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
 
   // Fetch project details
   const {

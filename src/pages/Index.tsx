@@ -4,8 +4,8 @@ import { Film, Zap, Users, FileText, BarChart3, Rocket, Sparkles, Calendar, Doll
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from 'react-i18next';
 import { LanguageToggle } from '@/components/LanguageToggle';
+import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { motion } from 'framer-motion';
-import { useState } from 'react';
 import {
   Carousel,
   CarouselContent,
@@ -19,11 +19,7 @@ const Index = () => {
   const { t } = useTranslation();
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-      </div>
-    );
+    return <LoadingSpinner fullPage />;
   }
 
   if (user) {

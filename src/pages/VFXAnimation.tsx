@@ -4,9 +4,8 @@
  * Market: Pan-African indie studios & students with budget-conscious workflows
  */
 
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Sparkles, Camera, Wand2, Palette, Play, Download, FileText, Upload, Box, Loader2, Volume2, FilmIcon, Settings, Zap, Folder } from 'lucide-react';
+import { useState } from 'react';
+import { Sparkles, Download, Upload, Box, Loader2, Settings, Zap, Folder } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -16,44 +15,22 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { FileUploadZone } from '@/components/FileUploadZone';
 import { MediaPreview } from '@/components/MediaPreview';
-import { ImportAssetDropzone } from '@/components/ImportAssetDropzone';
 import { AssetLibrary } from '@/components/AssetLibrary';
-import { RotoTrackingResults } from '@/components/RotoTrackingResults';
-// MeshGeneratorWorkspace removed - now a standalone page at /mesh-generator
-import { RotoEditingWorkspace } from '@/components/RotoEditingWorkspace';
+import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { AdvancedColorGrading } from '@/components/AdvancedColorGrading';
-import { useQuery, useMutation } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
-import { useFileUpload } from '@/hooks/useFileUpload';
 import { toast } from 'sonner';
 import { useParams } from 'react-router-dom';
-import { freeAIService } from '@/services/freeAIService';
-import { openSourceVFX } from '@/services/openSourceVFX';
 import { useTranslation } from 'react-i18next';
 import { useBackgroundProcessing } from '@/hooks/useBackgroundProcessing';
 import { useJobStatus } from '@/hooks/useJobStatus';
 
-export default function VFXAnimation() {
+function VFXAnimationContent() {
   const { projectId } = useParams();
-  const { user, loading } = useAuth();
+  const { user } = useAuth();
   const { t } = useTranslation();
   const { startMonitoring } = useBackgroundProcessing();
-  const navigate = useNavigate();
-
-  useEffect(() => {
-    if (!loading && !user) {
-      navigate('/auth', { replace: true });
-    }
-  }, [user, loading, navigate]);
-
-  if (loading || !user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-      </div>
-    );
-  }
   
   // Job status tracking
   const [currentJobId, setCurrentJobId] = useState<string | null>(null);
@@ -546,5 +523,13 @@ export default function VFXAnimation() {
         </TabsContent>
       </Tabs>
     </div>
+  );
+}
+
+export default function VFXAnimation() {
+  return (
+    <ProtectedRoute loadingText="Loading VFX studio...">
+      <VFXAnimationContent />
+    </ProtectedRoute>
   );
 }

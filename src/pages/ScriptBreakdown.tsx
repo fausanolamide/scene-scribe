@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { jsPDF } from 'jspdf';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
@@ -12,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Progress } from '@/components/ui/progress';
+import { ProtectedRoute } from '@/components/ProtectedRoute';
 import {
   Dialog,
   DialogContent,
@@ -33,12 +33,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { 
-  FileText, Upload, Loader2, Film, Users, Wrench, 
-  MapPin, Download, Languages, Trash2, CheckCircle2,
-  Shirt, Sparkles, Clapperboard, AlertCircle, ChevronDown, Eye
+  FileText, Loader2, Film, Users, Wrench, 
+  MapPin, Download, Languages,
+  Shirt, Sparkles, Clapperboard, ChevronDown, Eye
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Checkbox } from '@/components/ui/checkbox';
 import { useJobStatus } from '@/hooks/useJobStatus';
 
 interface Translation {
@@ -73,24 +72,9 @@ interface ComprehensiveBreakdown {
   };
 }
 
-export default function ScriptBreakdown() {
-  const { user, loading } = useAuth();
-  const navigate = useNavigate();
+function ScriptBreakdownContent() {
+  const { user } = useAuth();
   const [scriptText, setScriptText] = useState('');
-
-  useEffect(() => {
-    if (!loading && !user) {
-      navigate('/auth', { replace: true });
-    }
-  }, [user, loading, navigate]);
-
-  if (loading || !user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-      </div>
-    );
-  }
   const [isProcessing, setIsProcessing] = useState(false);
   const [currentJobId, setCurrentJobId] = useState<string | null>(null);
   const [breakdowns, setBreakdowns] = useState<any[]>([]);
@@ -1217,5 +1201,13 @@ export default function ScriptBreakdown() {
         </TabsContent>
       </Tabs>
     </div>
+  );
+}
+
+export default function ScriptBreakdown() {
+  return (
+    <ProtectedRoute loadingText="Loading script breakdown...">
+      <ScriptBreakdownContent />
+    </ProtectedRoute>
   );
 }

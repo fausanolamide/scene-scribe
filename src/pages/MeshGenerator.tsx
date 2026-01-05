@@ -1,14 +1,12 @@
 import { useState, Suspense, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Center, useGLTF } from '@react-three/drei';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { Box, Download, Save, Trash2, Loader2, Image as ImageIcon, Type, Database, Coins, ExternalLink } from 'lucide-react';
+import { ProtectedRoute } from '@/components/ProtectedRoute';
+import { Box, Download, Save, Trash2, Loader2, Image as ImageIcon, Database, Coins, ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
@@ -40,17 +38,9 @@ interface GeneratedModel {
   prompt?: string;
 }
 
-export default function MeshGenerator() {
-  const { user, loading } = useAuth();
-  const navigate = useNavigate();
+function MeshGeneratorContent() {
+  const { user } = useAuth();
   const [imageFile, setImageFile] = useState<File | null>(null);
-
-  // Redirect to auth page if not authenticated
-  useEffect(() => {
-    if (!loading && !user) {
-      navigate('/auth', { replace: true });
-    }
-  }, [user, loading, navigate]);
   const [imagePreview, setImagePreview] = useState<string>('');
   const [imageUrl, setImageUrl] = useState<string>('');
   const [isGenerating, setIsGenerating] = useState(false);
@@ -256,14 +246,6 @@ export default function MeshGenerator() {
       toast.success('Model deleted');
     }
   };
-
-  if (loading || !user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white p-6">
@@ -525,5 +507,13 @@ export default function MeshGenerator() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function MeshGenerator() {
+  return (
+    <ProtectedRoute loadingText="Loading 3D generator...">
+      <MeshGeneratorContent />
+    </ProtectedRoute>
   );
 }

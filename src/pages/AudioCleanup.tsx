@@ -1,6 +1,5 @@
-import { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Upload, Mic, Volume2, Download, Wand2, Settings, Play, Pause, AudioLines, RefreshCw, Loader2 } from 'lucide-react';
+import { useState, useRef } from 'react';
+import { Upload, Mic, Settings, Play, Pause, AudioLines, RefreshCw, Loader2, Download } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -10,31 +9,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Slider } from '@/components/ui/slider';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
+import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useFileUpload } from '@/hooks/useFileUpload';
 import { useJobStatus } from '@/hooks/useJobStatus';
 import { useTranslation } from 'react-i18next';
 
-export default function AudioCleanup() {
+function AudioCleanupContent() {
   const { t } = useTranslation();
-  const { user, loading } = useAuth();
-  const navigate = useNavigate();
+  const { user } = useAuth();
   const [isProcessing, setIsProcessing] = useState(false);
-
-  useEffect(() => {
-    if (!loading && !user) {
-      navigate('/auth', { replace: true });
-    }
-  }, [user, loading, navigate]);
-
-  if (loading || !user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-      </div>
-    );
-  }
   const [noiseReduction, setNoiseReduction] = useState([70]);
   const [voiceEnhancement, setVoiceEnhancement] = useState([80]);
   const [isRecording, setIsRecording] = useState(false);
@@ -506,5 +491,13 @@ export default function AudioCleanup() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function AudioCleanup() {
+  return (
+    <ProtectedRoute loadingText="Loading audio studio...">
+      <AudioCleanupContent />
+    </ProtectedRoute>
   );
 }

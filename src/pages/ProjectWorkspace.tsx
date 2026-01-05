@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { useParams, Navigate, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import { Upload, FileText, Users, Download, Settings, RefreshCw, Music, Video, Image } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,21 +14,19 @@ import { ImportAssetDropzone } from '@/components/ImportAssetDropzone';
 import { BreakdownResults } from '@/components/BreakdownResults';
 import { JobPreview } from '@/components/JobPreview';
 import { LanguageToggle } from '@/components/LanguageToggle';
+import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { useTranslation } from 'react-i18next';
 import jsPDF from 'jspdf';
 import { TranslationTool } from '@/components/TranslationTool';
 
-export default function ProjectWorkspace() {
+function ProjectWorkspaceContent() {
   const {
     id: projectId
   } = useParams<{
     id: string;
   }>();
   const navigate = useNavigate();
-  const {
-    user,
-    loading
-  } = useAuth();
+  const { user } = useAuth();
   const {
     toast
   } = useToast();
@@ -37,21 +35,6 @@ export default function ProjectWorkspace() {
     t
   } = useTranslation();
   const [selectedTab, setSelectedTab] = useState('assets');
-
-  // Redirect to auth page if not authenticated
-  useEffect(() => {
-    if (!loading && !user) {
-      navigate('/auth', { replace: true });
-    }
-  }, [user, loading, navigate]);
-
-  if (loading || !user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-      </div>
-    );
-  }
 
   // Fetch project details
   const {
@@ -434,4 +417,12 @@ export default function ProjectWorkspace() {
       </div>
 
     </div>;
+}
+
+export default function ProjectWorkspace() {
+  return (
+    <ProtectedRoute loadingText="Loading project...">
+      <ProjectWorkspaceContent />
+    </ProtectedRoute>
+  );
 }

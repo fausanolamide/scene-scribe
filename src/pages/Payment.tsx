@@ -1,17 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Coins, Loader2} from 'lucide-react';
+import { Coins, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { useTokens, TOKEN_PACKAGES } from '@/hooks/useTokens';
-import { useAuth } from '@/hooks/useAuth';
 import { TokenDisplay } from '@/components/TokenDisplay';
 
-export default function Payment() {
+function PaymentContent() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { user } = useAuth();
   const { 
     initiatePayment, 
     isInitiatingPayment, 
@@ -32,21 +31,6 @@ export default function Payment() {
       navigate('/payment', { replace: true });
     }
   }, [searchParams, verifyPayment, navigate]);
-
-  // Redirect to auth page if not authenticated
-  useEffect(() => {
-    if (!user) {
-      navigate('/auth', { replace: true });
-    }
-  }, [user, navigate]);
-
-  if (!user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-      </div>
-    );
-  }
 
   return (
     <div className="flex-1 p-4 md:p-8">
@@ -172,5 +156,13 @@ export default function Payment() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+export default function Payment() {
+  return (
+    <ProtectedRoute>
+      <PaymentContent />
+    </ProtectedRoute>
   );
 }

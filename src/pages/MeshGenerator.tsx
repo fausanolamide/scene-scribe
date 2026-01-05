@@ -248,18 +248,18 @@ function MeshGeneratorContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white p-6">
+    <div className="min-h-screen bg-[#0a0a0a] text-white p-4 sm:p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="mb-8 flex items-center justify-between">
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-4xl font-bold flex items-center gap-3 mb-2">
-              <Box className="h-10 w-10 text-[#00ff99]" />
+            <h1 className="text-2xl sm:text-4xl font-bold flex items-center gap-3 mb-2">
+              <Box className="h-8 w-8 sm:h-10 sm:w-10 text-[#00ff99]" />
               AI 3D Generator
             </h1>
             <p className="text-gray-400">Transform images into high-quality 3D assets</p>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-4">
             <Badge className="bg-[#00ff99]/20 text-[#00ff99] border-[#00ff99]/50 px-4 py-2">
               <Coins className="h-4 w-4 mr-2" />
               {credits} Credits
@@ -272,13 +272,13 @@ function MeshGeneratorContent() {
 
         {/* Pricing Info */}
         <Card className="bg-[#1a1a1a] border-[#00ff99]/20 mb-6">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div className="flex items-center gap-4">
+          <CardContent className="p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
               <div className="flex items-center gap-2">
                 <Badge variant="outline" className="border-green-500 text-green-400">FREE</Badge>
                 <span className="text-sm">Preview Generation</span>
               </div>
-              <div className="text-gray-500">|</div>
+              <div className="hidden sm:block text-gray-500">|</div>
               <div className="flex items-center gap-2">
                 <Badge variant="outline" className="border-yellow-500 text-yellow-400">25 Credits</Badge>
                 <span className="text-sm">Save to Library & Download</span>
@@ -391,7 +391,7 @@ function MeshGeneratorContent() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="bg-[#0a0a0a] rounded-lg h-[400px] flex items-center justify-center border border-[#00ff99]/20">
+                  <div className="bg-[#0a0a0a] rounded-lg h-[280px] sm:h-[400px] flex items-center justify-center border border-[#00ff99]/20">
                     <Canvas camera={{ position: [0, 0, 3], fov: 60 }}>
                       <Suspense fallback={null}>
                         <ambientLight intensity={0.5} />
@@ -501,7 +501,7 @@ function MeshGeneratorContent() {
         </Tabs>
 
         {/* Footer */}
-        <div className="fixed bottom-4 right-4 text-xs text-gray-600 flex items-center gap-2">
+        <div className="hidden sm:flex fixed bottom-4 right-4 text-xs text-gray-600 items-center gap-2">
           <Box className="h-3 w-3 text-[#00ff99]" />
           <span>Powered by <span className="text-[#00ff99] font-semibold">Hunyuan 3D</span></span>
         </div>

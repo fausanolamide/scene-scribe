@@ -39,6 +39,9 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useJobStatus } from '@/hooks/useJobStatus';
+import { extractTextFromFile } from '@/lib/extractText';
+
+const MAX_SCRIPT_CHARS = 200_000;
 
 interface Translation {
   id: string;
@@ -187,17 +190,35 @@ function ScriptBreakdownContent() {
     }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const text = event.target?.result as string;
-      setScriptText(text);
-      toast.success('Script loaded successfully');
-    };
-    reader.readAsText(file);
+    toast.loading('Loading script...', { id: 'script-load' });
+
+    try {
+      const { text } = await extractTextFromFile(file);
+      if (!text) {
+        throw new Error('No readable text found in this file.');
+      }
+
+      if (text.length > MAX_SCRIPT_CHARS) {
+        toast.error(
+          `Script is too large (${text.length.toLocaleString()} chars). Please trim to under ${MAX_SCRIPT_CHARS.toLocaleString()} characters (roughly ~100 pages) before generating.`
+        );
+        setScriptText(text.slice(0, MAX_SCRIPT_CHARS));
+      } else {
+        setScriptText(text);
+      }
+
+      toast.success('Script loaded successfully', { id: 'script-load' });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to load script';
+      toast.error(message, { id: 'script-load' });
+    } finally {
+      // Allow re-uploading the same file
+      e.target.value = '';
+    }
   };
 
   const generateBreakdown = async () => {
@@ -208,6 +229,13 @@ function ScriptBreakdownContent() {
 
     if (scriptText.length < 100) {
       toast.error('Script is too short. Minimum 100 characters required.');
+      return;
+    }
+
+    if (scriptText.length > MAX_SCRIPT_CHARS) {
+      toast.error(
+        `Script is too large to process reliably. Please trim to under ${MAX_SCRIPT_CHARS.toLocaleString()} characters.`
+      );
       return;
     }
 

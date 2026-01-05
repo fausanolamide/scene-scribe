@@ -208,7 +208,7 @@ export default function Auth() {
                       disabled={isLoading}
                     >
                       <GoogleIcon />
-                      <span className="ml-2">{t('continue_with_google') || 'Continue with Google'}</span>
+                      <span className="ml-2">Continue with Google</span>
                     </Button>
 
                     <div className="relative">
@@ -216,8 +216,8 @@ export default function Auth() {
                         <Separator className="w-full" />
                       </div>
                       <div className="relative flex justify-center text-xs uppercase">
-                        <span className="bg-card px-2 text-muted-foreground">
-                          {t('or_continue_with_email') || 'or continue with email'}
+                        <span className="bg-card px-2 text-muted-foreground uppercase">
+                        or
                         </span>
                       </div>
                     </div>
@@ -243,7 +243,7 @@ export default function Auth() {
                             className="px-0 h-auto font-normal text-muted-foreground hover:text-primary"
                             onClick={() => setShowForgotPassword(true)}
                           >
-                            {t('forgot_password') || 'Forgot password?'}
+                            Forgot password?
                           </Button>
                         </div>
                         <Input
@@ -259,16 +259,16 @@ export default function Auth() {
                         className="w-full"
                         disabled={isLoading}
                       >
-                        {isLoading ? t('signing_in') : t('sign_in')}
+                        {isLoading ? 'Signing in' : 'Sign In'}
                       </Button>
                     </form>
                   </TabsContent>
 
                   <TabsContent value="signup" className="space-y-4">
                     <CardHeader className="px-0 pb-4">
-                      <CardTitle className="text-xl">{t('create_account')}</CardTitle>
+                      <CardTitle className="text-xl">Sign Up</CardTitle>
                       <CardDescription>
-                        {t('get_started')}
+                        Get started by signing up
                       </CardDescription>
                     </CardHeader>
 
@@ -280,7 +280,7 @@ export default function Auth() {
                       disabled={isLoading}
                     >
                       <GoogleIcon />
-                      <span className="ml-2">{t('sign_up_with_google') || 'Sign up with Google'}</span>
+                      <span className="ml-2">{'Sign up with Google'}</span>
                     </Button>
 
                     <div className="relative">
@@ -288,20 +288,20 @@ export default function Auth() {
                         <Separator className="w-full" />
                       </div>
                       <div className="relative flex justify-center text-xs uppercase">
-                        <span className="bg-card px-2 text-muted-foreground">
-                          {t('or_continue_with_email') || 'or continue with email'}
+                        <span className="bg-card px-2 text-muted-foreground uppercase">
+                          {'or'}
                         </span>
                       </div>
                     </div>
 
                     <form onSubmit={handleEmailSignUp} className="space-y-4">
                       <div className="space-y-2">
-                        <Label htmlFor="signup-name">{t('full_name')}</Label>
+                        <Label htmlFor="signup-name">Full Name</Label>
                         <Input
                           id="signup-name"
                           name="fullName"
                           type="text"
-                          placeholder={t('enter_full_name')}
+                          placeholder="Enter full name"
                           required
                         />
                       </div>

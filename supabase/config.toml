@@ -14,9 +14,12 @@ site_url = "https://scene-scribe.vercel.app"
 # Include all allowed redirect URLs - both local development and production
 additional_redirect_urls = [
   "http://localhost:3000",
+  "http://localhost:3000/dashboard",
   "http://localhost:5173",
+  "http://localhost:5173/dashboard",
   "http://localhost:8080",
   "https://scene-scribe.vercel.app",
+  "https://scene-scribe.vercel.app/dashboard",
   "https://scene-scribe.vercel.app/reset-password"
 ]
 

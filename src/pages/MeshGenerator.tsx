@@ -36,6 +36,15 @@ interface GeneratedModel {
   preview_only: boolean;
   created_at: string;
   prompt?: string;
+  prediction_id?: string;
+  outputs?: {
+    model_file?: string | null;
+    color_video?: string | null;
+    gaussian_ply?: string | null;
+    normal_video?: string | null;
+    combined_video?: string | null;
+    no_background_images?: string[] | null;
+  };
 }
 
 function MeshGeneratorContent() {
@@ -49,6 +58,40 @@ function MeshGeneratorContent() {
   const [savedModels, setSavedModels] = useState<GeneratedModel[]>([]);
   const [activeTab, setActiveTab] = useState('image-to-3d');
   const [credits, setCredits] = useState<number>(0);
+
+  const pollPrediction = async (args: {
+    jobId: string;
+    predictionId: string;
+    previewOnly: boolean;
+  }): Promise<any> => {
+    const start = Date.now();
+    const timeoutMs = 4 * 60 * 1000; // 4 minutes
+    const pollIntervalMs = 3000;
+
+    while (Date.now() - start < timeoutMs) {
+      const { data, error } = await supabase.functions.invoke('mesh-generator', {
+        body: {
+          job_id: args.jobId,
+          prediction_id: args.predictionId,
+          preview_only: args.previewOnly,
+        },
+      });
+
+      if (error) throw error;
+
+      if (!data?.success) {
+        throw new Error(data?.error || 'Generation failed');
+      }
+
+      if (data.status === 'succeeded' || data.status === 'failed') {
+        return data;
+      }
+
+      await new Promise((r) => setTimeout(r, pollIntervalMs));
+    }
+
+    throw new Error('Generation is taking too long. Please try again in a moment.');
+  };
 
   // Load user credits
   useEffect(() => {
@@ -83,10 +126,18 @@ function MeshGeneratorContent() {
       setSavedModels(data.map(asset => ({
         id: asset.id,
         model_url: asset.file_url,
-        source_image: asset.metadata?.source_image || '',
+        source_image: (() => {
+          const metadata: any = asset.metadata && typeof asset.metadata === 'object' ? asset.metadata : {};
+          if (typeof metadata.source_image === 'string') return metadata.source_image;
+          if (Array.isArray(metadata.source_images) && typeof metadata.source_images[0] === 'string') return metadata.source_images[0];
+          return '';
+        })(),
         preview_only: false,
         created_at: asset.created_at,
-        prompt: asset.metadata?.prompt
+        prompt: (() => {
+          const metadata: any = asset.metadata && typeof asset.metadata === 'object' ? asset.metadata : {};
+          return typeof metadata.prompt === 'string' ? metadata.prompt : undefined;
+        })()
       })));
     }
   };
@@ -142,24 +193,46 @@ function MeshGeneratorContent() {
     try {
       const { data, error } = await supabase.functions.invoke('mesh-generator', {
         body: {
-          image_url: imageUrl,
-          preview_only: true
-        }
+          images: [imageUrl],
+          preview_only: true,
+          generate_model: true,
+          generate_color: true,
+        },
       });
 
       if (error) throw error;
 
-      if (data.success && data.model_url) {
+      if (!data?.success) {
+        throw new Error(data?.error || 'Generation failed');
+      }
+
+      const jobId = data.job_id as string | undefined;
+      const predictionId = data.prediction_id as string | undefined;
+      if (!jobId || !predictionId) {
+        throw new Error('Missing job_id or prediction_id from generator');
+      }
+
+      const finalData = data.status === 'succeeded'
+        ? data
+        : await pollPrediction({
+            jobId,
+            predictionId,
+            previewOnly: true,
+          });
+
+      if (finalData?.success && finalData?.model_url) {
         setCurrentModel({
-          id: data.job_id,
-          model_url: data.model_url,
+          id: finalData.job_id,
+          prediction_id: finalData.prediction_id,
+          model_url: finalData.model_url,
+          outputs: finalData.outputs,
           source_image: imageUrl,
           preview_only: true,
-          created_at: new Date().toISOString()
+          created_at: new Date().toISOString(),
         });
         toast.success('3D preview generated! View it in the preview panel.', { id: 'generating' });
       } else {
-        throw new Error(data.error || 'Generation failed');
+        throw new Error(finalData?.error || 'Generation failed');
       }
     } catch (error: any) {
       console.error('Generation error:', error);
@@ -186,29 +259,50 @@ function MeshGeneratorContent() {
     try {
       const { data, error } = await supabase.functions.invoke('mesh-generator', {
         body: {
-          image_url: imageUrl,
-          preview_only: false
-        }
+          images: [imageUrl],
+          preview_only: false,
+          generate_model: true,
+          generate_color: true,
+        },
       });
 
       if (error) throw error;
 
-      if (data.success && data.model_url) {
+      if (!data?.success) {
+        throw new Error(data?.error || 'Save failed');
+      }
+
+      const jobId = data.job_id as string | undefined;
+      const predictionId = data.prediction_id as string | undefined;
+      if (!jobId || !predictionId) {
+        throw new Error('Missing job_id or prediction_id from generator');
+      }
+
+      const finalData = data.status === 'succeeded'
+        ? data
+        : await pollPrediction({
+            jobId,
+            predictionId,
+            previewOnly: false,
+          });
+
+      if (finalData?.success && finalData?.model_url) {
         setCurrentModel({
-          id: data.job_id,
-          model_url: data.model_url,
+          id: finalData.job_id,
+          prediction_id: finalData.prediction_id,
+          model_url: finalData.model_url,
+          outputs: finalData.outputs,
           source_image: imageUrl,
           preview_only: false,
-          created_at: new Date().toISOString()
+          created_at: new Date().toISOString(),
         });
-        
-        // Refresh credits and saved models
+
         await loadCredits();
         await loadSavedModels();
-        
+
         toast.success('3D model saved to library!', { id: 'saving' });
       } else {
-        throw new Error(data.error || 'Save failed');
+        throw new Error(finalData?.error || 'Save failed');
       }
     } catch (error: any) {
       console.error('Save error:', error);

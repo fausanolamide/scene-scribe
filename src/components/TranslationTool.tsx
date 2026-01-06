@@ -22,6 +22,9 @@ export function TranslationTool({ projectId }: TranslationToolProps) {
   const [scriptContent, setScriptContent] = useState('');
   const [translationAssetId, setTranslationAssetId] = useState<string | null>(null);
 
+  // Keep in sync with `supabase/functions/breakdown-translate/index.ts`
+  const MAX_TRANSLATION_CHARS = 20_000;
+
   // Load script content if projectId is available
   useEffect(() => {
     if (projectId) {
@@ -70,6 +73,13 @@ export function TranslationTool({ projectId }: TranslationToolProps) {
   const handleTranslate = async () => {
     if (!text.trim() || !targetLanguage) {
       toast.error('Please enter text and select a target language');
+      return;
+    }
+
+    if (text.trim().length > MAX_TRANSLATION_CHARS) {
+      toast.error(
+        `Text is too large (${text.trim().length.toLocaleString()} chars). Limit is ${MAX_TRANSLATION_CHARS.toLocaleString()} characters. Please split into parts and translate separately.`
+      );
       return;
     }
 
@@ -166,6 +176,9 @@ export function TranslationTool({ projectId }: TranslationToolProps) {
               onChange={(e) => setText(e.target.value)}
               className="mt-1 min-h-[200px]"
             />
+            <p className="text-xs text-muted-foreground mt-1">
+              {text.length.toLocaleString()} characters • limit {MAX_TRANSLATION_CHARS.toLocaleString()} (split longer scripts)
+            </p>
             {projectId && scriptContent && (
               <p className="text-xs text-muted-foreground mt-1">
                 Script content auto-loaded from project

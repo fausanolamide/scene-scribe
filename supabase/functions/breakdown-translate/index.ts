@@ -7,6 +7,207 @@ const corsHeaders = {
 };
 
 const GROQ_API_KEY = Deno.env.get('GROQ_API_KEY');
+const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY');
+const HF_API_TOKEN = Deno.env.get('HF_API_TOKEN');
+const HF_TRANSLATOR_ENDPOINT = Deno.env.get('HF_TRANSLATOR_ENDPOINT') ||
+  'https://api-inference.huggingface.co/models/HelpMumHQ/AI-translator-eng-to-9ja';
+
+// Practical upper bound to avoid model context overflows/timeouts.
+// If you change this, also update frontend warnings.
+const MAX_TRANSLATION_CHARS = 20_000;
+
+const splitIntoChunks = (text: string, maxChars: number) => {
+  const lines = text.split(/\r?\n/);
+  const chunks: string[] = [];
+  let current = "";
+
+  for (const line of lines) {
+    const next = current.length === 0 ? line : `${current}\n${line}`;
+    if (next.length > maxChars) {
+      if (current.length > 0) chunks.push(current);
+      // If a single line is huge, hard-split it.
+      if (line.length > maxChars) {
+        for (let i = 0; i < line.length; i += maxChars) {
+          chunks.push(line.slice(i, i + maxChars));
+        }
+        current = "";
+      } else {
+        current = line;
+      }
+    } else {
+      current = next;
+    }
+  }
+
+  if (current.length > 0) chunks.push(current);
+  return chunks;
+};
+
+const languageCodeToHF = (lang: string) => {
+  const normalized = lang.toLowerCase();
+  if (normalized === 'yoruba' || normalized === 'yo') return 'yo';
+  if (normalized === 'igbo' || normalized === 'ig') return 'ig';
+  if (normalized === 'hausa' || normalized === 'ha') return 'ha';
+  if (normalized === 'french' || normalized === 'fr') return 'fr';
+  if (normalized === 'portuguese' || normalized === 'pt') return 'pt';
+  if (normalized === 'arabic' || normalized === 'ar') return 'ar';
+  if (normalized === 'swahili' || normalized === 'sw') return 'sw';
+  if (normalized === 'amharic' || normalized === 'am') return 'am';
+  return normalized;
+};
+
+async function callHFTranslate(args: {
+  token: string;
+  endpoint: string;
+  srcLang: string;
+  tgtLang: string;
+  text: string;
+}) {
+  // HF Serverless Inference can return 503 while model spins up.
+  const maxAttempts = 3;
+  let lastErr: string | null = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const res = await fetch(args.endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${args.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        inputs: args.text,
+        parameters: {
+          src_lang: args.srcLang,
+          tgt_lang: args.tgtLang,
+        },
+      }),
+    });
+
+    const bodyText = await res.text().catch(() => '');
+    let bodyJson: any = null;
+    try {
+      bodyJson = bodyText ? JSON.parse(bodyText) : null;
+    } catch {
+      bodyJson = null;
+    }
+
+    if (res.ok) {
+      // Common HF translation outputs:
+      // - [{"translation_text":"..."}]
+      // - [{"generated_text":"..."}]
+      // - {"generated_text":"..."}
+      if (Array.isArray(bodyJson) && bodyJson[0]) {
+        const v = bodyJson[0].translation_text || bodyJson[0].generated_text;
+        if (typeof v === 'string') return v;
+      }
+      if (bodyJson && typeof bodyJson.generated_text === 'string') return bodyJson.generated_text;
+      if (typeof bodyText === 'string' && bodyText.trim().length > 0) return bodyText;
+      throw new Error('HF returned an unexpected response format');
+    }
+
+    // Handle cold start / loading
+    const isLoading = bodyJson?.error && String(bodyJson.error).toLowerCase().includes('loading');
+    const estimated = typeof bodyJson?.estimated_time === 'number' ? bodyJson.estimated_time : null;
+    lastErr = bodyJson?.error || bodyText || res.statusText;
+
+    if (res.status === 503 && isLoading && attempt < maxAttempts) {
+      const waitMs = Math.min(10_000, Math.max(1500, Math.round((estimated ?? 2) * 1000)));
+      await new Promise((r) => setTimeout(r, waitMs));
+      continue;
+    }
+
+    throw new Error(`HF translation failed (${res.status}): ${lastErr || 'Unknown error'}`);
+  }
+
+  throw new Error(`HF translation failed: ${lastErr || 'Unknown error'}`);
+}
+
+async function callGroqTranslate(
+  groqKey: string,
+  model: string,
+  languageName: string,
+  chunk: string,
+) {
+  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${groqKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        {
+          role: 'system',
+          content: `You are a professional translator specializing in film/TV scripts.
+
+Translate the following English text to ${languageName}.
+
+Rules:
+- Output ONLY the translation.
+- Preserve line breaks and paragraph structure.
+- Keep scene headings (INT./EXT., DAY/NIGHT) and character names EXACTLY as-is (do not translate those tokens).
+- Keep proper nouns (names/places) unchanged.
+`,
+        },
+        { role: 'user', content: chunk },
+      ],
+      max_tokens: 4000,
+      temperature: 0.2,
+    }),
+  });
+
+  if (!response.ok) {
+    const errorBody = await response.text().catch(() => '');
+    throw new Error(`Groq translation failed (${response.status}): ${errorBody || response.statusText}`);
+  }
+
+  const data = await response.json();
+  return String(data.choices?.[0]?.message?.content || '');
+}
+
+async function callOpenAITranslate(
+  openaiKey: string,
+  model: string,
+  languageName: string,
+  chunk: string,
+) {
+  const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${openaiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        {
+          role: 'system',
+          content: `You are a professional translator specializing in film/TV scripts.
+
+Translate the following English text to ${languageName}.
+
+Rules:
+- Output ONLY the translation.
+- Preserve line breaks and paragraph structure.
+- Keep scene headings (INT./EXT., DAY/NIGHT) and character names EXACTLY as-is (do not translate those tokens).
+- Keep proper nouns (names/places) unchanged.
+`,
+        },
+        { role: 'user', content: chunk },
+      ],
+      temperature: 0.2,
+    }),
+  });
+
+  if (!response.ok) {
+    const errorBody = await response.text().catch(() => '');
+    throw new Error(`OpenAI translation failed (${response.status}): ${errorBody || response.statusText}`);
+  }
+
+  const data = await response.json();
+  return String(data.choices?.[0]?.message?.content || '');
+}
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -14,8 +215,8 @@ serve(async (req) => {
   }
 
   try {
-    if (!GROQ_API_KEY) {
-      throw new Error('GROQ_API_KEY is not set');
+    if (!GROQ_API_KEY && !OPENAI_API_KEY && !HF_API_TOKEN) {
+      throw new Error('No translation provider configured (set HF_API_TOKEN, GROQ_API_KEY, or OPENAI_API_KEY)');
     }
 
     const supabase = createClient(
@@ -55,6 +256,16 @@ serve(async (req) => {
 
     console.log('Breakdown translate request:', { targetLangs, textLength: scriptText.length });
 
+    if (typeof scriptText === 'string' && scriptText.length > MAX_TRANSLATION_CHARS) {
+      return new Response(
+        JSON.stringify({
+          error: `Text is too large (${scriptText.length.toLocaleString()} chars). Limit is ${MAX_TRANSLATION_CHARS.toLocaleString()} characters. Please split into parts and translate separately.`,
+          max_chars: MAX_TRANSLATION_CHARS,
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 413 }
+      );
+    }
+
     // Check user credits (5 credits per translation)
     const CREDIT_COST = 5;
     const { data: profile, error: profileError } = await supabase
@@ -90,51 +301,53 @@ serve(async (req) => {
 
     const translations: Record<string, string> = {};
 
-    // Process each target language using Groq LLM
+    // Process each target language
     const targetLanguages = Array.isArray(targetLangs) ? targetLangs : [targetLangs];
     
     for (const targetLang of targetLanguages) {
       const languageName = languageNames[targetLang.toLowerCase()] || targetLang;
       
       try {
-        console.log(`Translating to ${languageName} using Groq...`);
-        
-        // Limit text length for translation (Groq has context limits)
-        const textToTranslate = scriptText.substring(0, 6000);
-        
-        const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${GROQ_API_KEY}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            model: 'llama-3.3-70b-versatile',
-            messages: [
-              {
-                role: 'system',
-                content: `You are a professional translator specializing in African languages. Translate the following English text to ${languageName}. 
-                
-Provide ONLY the translation, no explanations or notes. Maintain the original formatting, including line breaks and paragraph structure. For film/TV scripts, preserve character names, scene headings (INT./EXT.), and action descriptions format.`
-              },
-              {
-                role: 'user',
-                content: textToTranslate
-              }
-            ],
-            max_tokens: 4000,
-            temperature: 0.3
-          }),
-        });
+        const normalizedTarget = String(targetLang).toLowerCase();
+        const isYorubaIgbo = ['yoruba', 'igbo', 'yo', 'ig'].includes(normalizedTarget);
 
-        if (!response.ok) {
-          const errorBody = await response.text();
-          console.error(`Groq translation error for ${languageName}:`, errorBody);
-          throw new Error(`Translation failed: ${response.status}`);
+        // 1) Prefer HF HelpMum translator for Yoruba/Igbo when configured.
+        const useHF = !!HF_API_TOKEN && isYorubaIgbo;
+
+        // 2) Otherwise, prefer OpenAI for Yoruba/Igbo when available.
+        const useOpenAI = !!OPENAI_API_KEY && isYorubaIgbo && !useHF;
+
+        // 3) Otherwise fallback to Groq.
+        const useGroq = !useHF && !useOpenAI;
+
+        console.log(
+          `Translating to ${languageName} using ` +
+            (useHF ? 'Hugging Face (HelpMumHQ/AI-translator-eng-to-9ja)' : useOpenAI ? 'OpenAI' : 'Groq') +
+            '...'
+        );
+
+        const chunks = splitIntoChunks(String(scriptText), 4500);
+        const translatedChunks: string[] = [];
+
+        for (const chunk of chunks) {
+          if (!chunk.trim()) continue;
+
+          const translatedChunk = useHF
+            ? await callHFTranslate({
+                token: HF_API_TOKEN!,
+                endpoint: HF_TRANSLATOR_ENDPOINT,
+                srcLang: 'en',
+                tgtLang: languageCodeToHF(normalizedTarget),
+                text: chunk,
+              })
+            : useOpenAI
+              ? await callOpenAITranslate(OPENAI_API_KEY!, 'gpt-4o-mini', languageName, chunk)
+              : await callGroqTranslate(GROQ_API_KEY!, 'llama-3.3-70b-versatile', languageName, chunk);
+
+          translatedChunks.push(translatedChunk);
         }
 
-        const data = await response.json();
-        const translatedText = data.choices?.[0]?.message?.content || '';
+        const translatedText = translatedChunks.join('\n');
         
         if (translatedText) {
           translations[targetLang] = translatedText;
@@ -157,7 +370,11 @@ Provide ONLY the translation, no explanations or notes. Maintain the original fo
                 targetLanguage: languageName,
                 translationLength: translatedText.length,
                 translationType: 'script_translation',
-                model: 'llama-3.3-70b-versatile'
+                model: useHF
+                  ? 'HelpMumHQ/AI-translator-eng-to-9ja'
+                  : useOpenAI
+                    ? 'gpt-4o-mini'
+                    : 'llama-3.3-70b-versatile'
               },
               processing_status: 'completed'
             });
@@ -177,7 +394,7 @@ Provide ONLY the translation, no explanations or notes. Maintain the original fo
     return new Response(JSON.stringify({
       success: true,
       translations: translations,
-      model: "llama-3.3-70b-versatile",
+      model: "auto (HF HelpMum for Yoruba/Igbo when available)",
       supportedLanguages: Object.keys(languageNames)
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

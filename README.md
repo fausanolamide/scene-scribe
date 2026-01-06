@@ -29,7 +29,17 @@ Configure these in your Supabase project dashboard → Settings → Edge Functio
 ```bash
 # AI Services (required for core functionality)
 OPENAI_API_KEY=sk-xxx           # Get from https://platform.openai.com/api-keys
-REPLICATE_API_KEY=r8_xxx        # Get from https://replicate.com/account/api-tokens
+REPLICATE_API_TOKEN=r8_xxx      # Get from https://replicate.com/account/api-tokens
+# Back-compat (some functions may still read this name)
+REPLICATE_API_KEY=r8_xxx
+
+# Optional: Hugging Face (higher-quality Yoruba/Igbo translations)
+HF_API_TOKEN=hf_xxx             # Get from https://huggingface.co/settings/tokens
+# Optional override (default is HelpMumHQ/AI-translator-eng-to-9ja)
+HF_TRANSLATOR_ENDPOINT=https://api-inference.huggingface.co/models/HelpMumHQ/AI-translator-eng-to-9ja
+
+# Optional: pin firtoz/trellis version (otherwise latest_version is used)
+REPLICATE_TRELLIS_VERSION=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
 # Payment (optional - dev mode works without)
 PAYSTACK_SECRET_KEY=sk_live_xxx # Get from https://dashboard.paystack.co/#/settings/developer

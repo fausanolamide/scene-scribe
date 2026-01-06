@@ -9,6 +9,53 @@ const corsHeaders = {
 
 const GROQ_API_KEY = Deno.env.get('GROQ_API_KEY');
 
+// Practical upper bound to avoid Groq request-size/TPM rejections.
+// If you change this, also update the frontend warnings.
+const MAX_SCRIPT_CHARS = 20_000;
+
+// Groq on-demand tier commonly rejects single requests exceeding ~12k tokens (input + requested output).
+// We stay below it to avoid "Request too large" failures.
+const GROQ_REQUEST_TOKEN_BUDGET = 11_000;
+
+const estimateTokens = (text: string) => {
+  // Rough heuristic: English-ish text averages ~3-4 chars/token.
+  // We use /3 to be conservative for scripts (short tokens, lots of punctuation/names).
+  return Math.ceil(text.length / 3);
+};
+
+const ensureGroqBudget = async (args: {
+  supabase: ReturnType<typeof createClient>;
+  jobId: string;
+  label: string;
+  messages: Array<{ role: string; content: string }>;
+  requestedMaxTokens: number;
+  maxChars: number;
+}) => {
+  const inputText = args.messages.map((m) => m.content).join("\n\n");
+  const estimatedInput = estimateTokens(inputText);
+  const estimatedTotal = estimatedInput + args.requestedMaxTokens;
+
+  if (estimatedTotal > GROQ_REQUEST_TOKEN_BUDGET) {
+    const message =
+      `${args.label}: request too large for Groq on this tier. ` +
+      `Estimated tokens (input+output) ~${estimatedTotal.toLocaleString()} exceeds budget ${GROQ_REQUEST_TOKEN_BUDGET.toLocaleString()}. ` +
+      `Please split the script into smaller parts (limit ~${args.maxChars.toLocaleString()} characters).`;
+
+    await args.supabase.from('jobs').update({
+      status: 'failed',
+      error_message: message,
+      completed_at: new Date().toISOString(),
+    }).eq('id', args.jobId);
+
+    return new Response(JSON.stringify({ error: message, max_chars: args.maxChars }), {
+      status: 413,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
+  return null;
+};
+
 interface BreakdownScene {
   scene_number: number;
   slugline: string;
@@ -182,6 +229,60 @@ serve(async (req) => {
       });
     }
 
+    if (typeof scriptText === 'string' && scriptText.length > MAX_SCRIPT_CHARS) {
+      const message = `Script is too long (${scriptText.length.toLocaleString()} chars). Limit is ${MAX_SCRIPT_CHARS.toLocaleString()} characters. Please split the script into parts and run breakdown per part.`;
+
+      await supabase.from('jobs').update({
+        status: 'failed',
+        error_message: message,
+        completed_at: new Date().toISOString(),
+      }).eq('id', jobId);
+
+      return new Response(JSON.stringify({ error: message, max_chars: MAX_SCRIPT_CHARS }), {
+        status: 413,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+
+    // Token-budget guard (prevents Groq TPM "request too large" errors)
+    const segmentationMessages = [
+      {
+        role: 'system',
+        content: `You are a professional film production assistant specialized in Nollywood and Pan-African productions, with experience in low-budget to mid-budget film, TV, and animation workflows.
+
+Your task is to segment the script into scenes and produce a clear, structured breakdown that can be used directly by a producer, director, or production manager.
+
+Be concise, factual, and practical. Assume real-world Nollywood constraints (budget, locations, crew size). Return ONLY valid JSON array.`,
+      },
+      {
+        role: 'user',
+        content: `Segment this script into scenes. For each scene extract:
+- scene_number
+- slugline (e.g., "INT. OFFICE - DAY")
+- int_ext (INT or EXT)
+- time (DAY, NIGHT, MORNING, EVENING)
+- location (specific place name)
+- description (1-2 line action summary)
+- complexity (low/medium/high - based on Nollywood production constraints)
+- estimated_pages (0.125 increments)
+
+Return as JSON array. Script:
+
+${scriptText}`,
+      },
+    ];
+
+    const tooLarge = await ensureGroqBudget({
+      supabase,
+      jobId,
+      label: 'Segmentation',
+      messages: segmentationMessages,
+      requestedMaxTokens: 2000,
+      maxChars: MAX_SCRIPT_CHARS,
+    });
+
+    if (tooLarge) return tooLarge;
+
     // Check user credits (15 credits per script breakdown)
     const CREDIT_COST = 15;
     console.log('Checking user credits...');
@@ -249,33 +350,9 @@ serve(async (req) => {
       },
       body: JSON.stringify({
         model: 'llama-3.3-70b-versatile',
-        messages: [
-          {
-            role: 'system',
-            content: `You are a professional film production assistant specialized in Nollywood and Pan-African productions, with experience in low-budget to mid-budget film, TV, and animation workflows.
-
-Your task is to segment the script into scenes and produce a clear, structured breakdown that can be used directly by a producer, director, or production manager.
-
-Be concise, factual, and practical. Assume real-world Nollywood constraints (budget, locations, crew size). Return ONLY valid JSON array.`
-          },
-          {
-            role: 'user',
-            content: `Segment this script into scenes. For each scene extract:
-- scene_number
-- slugline (e.g., "INT. OFFICE - DAY")
-- int_ext (INT or EXT)
-- time (DAY, NIGHT, MORNING, EVENING)
-- location (specific place name)
-- description (1-2 line action summary)
-- complexity (low/medium/high - based on Nollywood production constraints)
-- estimated_pages (0.125 increments)
-
-Return as JSON array. Script:
-
-${scriptText}`
-          }
-        ],
-        max_tokens: 4000,
+        messages: segmentationMessages,
+        // Keep requested output bounded to stay under Groq tier limits
+        max_tokens: 2000,
       }),
     });
 

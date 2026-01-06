@@ -41,7 +41,8 @@ import { toast } from 'sonner';
 import { useJobStatus } from '@/hooks/useJobStatus';
 import { extractTextFromFile } from '@/lib/extractText';
 
-const MAX_SCRIPT_CHARS = 200_000;
+// Keep in sync with `supabase/functions/script-breakdown-pro/index.ts`
+const MAX_SCRIPT_CHARS = 20_000;
 
 interface Translation {
   id: string;
@@ -234,7 +235,7 @@ function ScriptBreakdownContent() {
 
     if (scriptText.length > MAX_SCRIPT_CHARS) {
       toast.error(
-        `Script is too large to process reliably. Please trim to under ${MAX_SCRIPT_CHARS.toLocaleString()} characters.`
+        `Script is too large (${scriptText.length.toLocaleString()} chars). Limit is ${MAX_SCRIPT_CHARS.toLocaleString()} characters. Please split the script into smaller parts.`
       );
       return;
     }
@@ -578,6 +579,13 @@ function ScriptBreakdownContent() {
       return;
     }
 
+    if (typeof breakdown.raw_text === 'string' && breakdown.raw_text.length > MAX_SCRIPT_CHARS) {
+      toast.error(
+        `Script is too large (${breakdown.raw_text.length.toLocaleString()} chars). Translation limit is ${MAX_SCRIPT_CHARS.toLocaleString()} characters. Please split and translate in parts.`
+      );
+      return;
+    }
+
     setIsTranslating(true);
     setShowTranslateDialog(false);
 
@@ -635,6 +643,13 @@ function ScriptBreakdownContent() {
 
     if (!selectedTranslateLanguage) {
       toast.error('Please select a target language');
+      return;
+    }
+
+    if (scriptText.length > MAX_SCRIPT_CHARS) {
+      toast.error(
+        `Script is too large (${scriptText.length.toLocaleString()} chars). Translation limit is ${MAX_SCRIPT_CHARS.toLocaleString()} characters. Please split and translate in parts.`
+      );
       return;
     }
 
@@ -797,6 +812,9 @@ function ScriptBreakdownContent() {
                 />
                 <p className="text-sm text-muted-foreground mt-1">
                   {scriptText.length} characters • ~{Math.ceil(scriptText.length / 1800)} pages
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Limit: {MAX_SCRIPT_CHARS.toLocaleString()} characters. Split longer scripts into parts.
                 </p>
               </div>
 

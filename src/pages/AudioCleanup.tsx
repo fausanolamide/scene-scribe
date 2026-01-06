@@ -41,19 +41,43 @@ function AudioCleanupContent() {
   const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
-      if (file.type.startsWith('audio/')) {
+      if (file.type.startsWith('audio/') || file.type.startsWith('video/')) {
         setAudioFile(file);
         toast.success('Audio file selected');
       } else {
-        toast.error('Please select an audio file');
+        toast.error('Please select an audio or video file');
       }
     }
+
+    // Allow selecting the same file again
+    event.target.value = '';
+  };
+
+  const pickSupportedRecorderMimeType = () => {
+    const candidates = [
+      'audio/webm;codecs=opus',
+      'audio/ogg;codecs=opus',
+      'audio/webm',
+      'audio/ogg',
+    ];
+
+    for (const t of candidates) {
+      if (typeof MediaRecorder !== 'undefined' && (MediaRecorder as any).isTypeSupported?.(t)) {
+        return t;
+      }
+    }
+    return '';
   };
 
   const startRecording = async () => {
     try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error('Microphone recording is not supported in this browser');
+      }
+
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mediaRecorder = new MediaRecorder(stream);
+      const mimeType = pickSupportedRecorderMimeType();
+      const mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       const chunks: BlobPart[] = [];
 
       mediaRecorder.ondataavailable = (event) => {
@@ -61,8 +85,10 @@ function AudioCleanupContent() {
       };
 
       mediaRecorder.onstop = () => {
-        const blob = new Blob(chunks, { type: 'audio/wav' });
-        const file = new File([blob], `recording-${Date.now()}.wav`, { type: 'audio/wav' });
+        const actualType = mimeType || chunks[0]?.type || 'audio/webm';
+        const ext = actualType.includes('ogg') ? 'ogg' : 'webm';
+        const blob = new Blob(chunks, { type: actualType });
+        const file = new File([blob], `recording-${Date.now()}.${ext}`, { type: actualType });
         setAudioFile(file);
         stream.getTracks().forEach(track => track.stop());
       };
@@ -73,7 +99,8 @@ function AudioCleanupContent() {
       toast.success('Recording started');
     } catch (error) {
       console.error('Recording error:', error);
-      toast.error('Failed to start recording');
+      const message = error instanceof Error ? error.message : 'Failed to start recording';
+      toast.error(message);
     }
   };
 
@@ -222,7 +249,7 @@ function AudioCleanupContent() {
                     type="file"
                     ref={fileInputRef}
                     onChange={handleFileUpload}
-                    accept="audio/*"
+                    accept="audio/*,video/mp4,video/*"
                     className="hidden"
                   />
                   

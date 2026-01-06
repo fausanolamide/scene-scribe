@@ -3,18 +3,19 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
 };
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return new Response('ok', { status: 200, headers: corsHeaders });
   }
 
   try {
     const testResults: any = {};
 
     // Test Replicate API
-    const replicateToken = Deno.env.get('REPLICATE_API_KEY');
+    const replicateToken = Deno.env.get('REPLICATE_API_TOKEN') || Deno.env.get('REPLICATE_API_KEY');
     if (replicateToken) {
       try {
         const replicateResponse = await fetch('https://api.replicate.com/v1/models', {
@@ -28,7 +29,7 @@ serve(async (req) => {
         testResults.replicate = { status: 'error', error: err instanceof Error ? err.message : String(err) };
       }
     } else {
-      testResults.replicate = { status: 'missing', error: 'REPLICATE_API_KEY not set' };
+      testResults.replicate = { status: 'missing', error: 'REPLICATE_API_TOKEN (or REPLICATE_API_KEY) not set' };
     }
 
     // Test OpenAI API

@@ -8,7 +8,11 @@
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "supabase:link": "export PATH=\"$HOME/.local/bin:$PATH\" && supabase link --project-ref atwqneesdaeuhsylvsnr",
+    "supabase:functions": "export PATH=\"$HOME/.local/bin:$PATH\" && supabase functions list",
+    "supabase:secrets": "export PATH=\"$HOME/.local/bin:$PATH\" && supabase secrets list",
+    "deploy:function": "bash deploy-function.sh"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

@@ -33,15 +33,21 @@ export function useJobStatus(jobId: string | null) {
         setJob(data);
 
         // Stop polling if job is done or failed
-        if (data.status === 'done' || data.status === 'failed') {
+        if (data.status === 'done' || data.status === 'completed' || data.status === 'failed') {
           setIsPolling(false);
           clearInterval(intervalId);
 
-          if (data.status === 'done') {
-            toast.success(`Job completed: ${data.type}`);
+          if (data.status === 'done' || data.status === 'completed') {
+            toast.success(`Job completed: ${data.type}`, {
+              description: 'Your processed file is ready!'
+            });
           } else {
             toast.error(`Job failed: ${data.error_message || 'Unknown error'}`);
           }
+        }
+        // Continue polling for active states including 'finishing'
+        else if (!['pending', 'queued', 'processing', 'running', 'finishing'].includes(data.status)) {
+          console.warn('Unexpected job status:', data.status);
         }
       } catch (error: any) {
         console.error('Error polling job status:', error);
@@ -54,8 +60,8 @@ export function useJobStatus(jobId: string | null) {
     // Poll immediately
     pollJobStatus();
 
-    // Then poll every 3 seconds
-    intervalId = setInterval(pollJobStatus, 3000);
+    // Then poll every 2 seconds for faster updates
+    intervalId = setInterval(pollJobStatus, 2000);
 
     return () => {
       clearInterval(intervalId);

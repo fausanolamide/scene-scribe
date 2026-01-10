@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { Upload, Mic, Settings, Play, Pause, AudioLines, RefreshCw, Loader2, Download } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -24,19 +24,41 @@ function AudioCleanupContent() {
   const [voiceEnhancement, setVoiceEnhancement] = useState([80]);
   const [isRecording, setIsRecording] = useState(false);
   const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [recordedPreviewUrl, setRecordedPreviewUrl] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [sampleRate, setSampleRate] = useState(48000);
   const [bitDepth, setBitDepth] = useState(24);
   const [outputFormat, setOutputFormat] = useState('wav');
   const [processingMode, setProcessingMode] = useState('standard');
-  const [currentJobId, setCurrentJobId] = useState<string | null>(null);
+  const [currentJobId, setCurrentJobId] = useState<string | null>(() => {
+    // Restore job ID from localStorage on mount
+    return localStorage.getItem('audio-cleanup-job-id');
+  });
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const recordedAudioRef = useRef<HTMLAudioElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   
   const { uploadFile } = useFileUpload();
   const { job: currentJob, isPolling } = useJobStatus(currentJobId);
+
+  // Persist job ID to localStorage whenever it changes
+  useEffect(() => {
+    if (currentJobId) {
+      localStorage.setItem('audio-cleanup-job-id', currentJobId);
+    } else {
+      localStorage.removeItem('audio-cleanup-job-id');
+    }
+  }, [currentJobId]);
+
+  useEffect(() => {
+    return () => {
+      if (recordedPreviewUrl) {
+        window.URL.revokeObjectURL(recordedPreviewUrl);
+      }
+    };
+  }, [recordedPreviewUrl]);
 
   const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -89,6 +111,12 @@ function AudioCleanupContent() {
         const ext = actualType.includes('ogg') ? 'ogg' : 'webm';
         const blob = new Blob(chunks, { type: actualType });
         const file = new File([blob], `recording-${Date.now()}.${ext}`, { type: actualType });
+
+        if (recordedPreviewUrl) {
+          window.URL.revokeObjectURL(recordedPreviewUrl);
+        }
+        const previewUrl = window.URL.createObjectURL(blob);
+        setRecordedPreviewUrl(previewUrl);
         setAudioFile(file);
         stream.getTracks().forEach(track => track.stop());
       };
@@ -110,6 +138,25 @@ function AudioCleanupContent() {
       setIsRecording(false);
       toast.success('Recording stopped');
     }
+  };
+
+  const deleteRecording = (opts?: { silent?: boolean }) => {
+    if (recordedAudioRef.current) {
+      recordedAudioRef.current.pause();
+    }
+    if (recordedPreviewUrl) {
+      window.URL.revokeObjectURL(recordedPreviewUrl);
+    }
+    setRecordedPreviewUrl(null);
+    setAudioFile(null);
+    if (!opts?.silent) {
+      toast.success('Recording deleted');
+    }
+  };
+
+  const retakeRecording = async () => {
+    deleteRecording({ silent: true });
+    await startRecording();
   };
 
   const processAudio = async () => {
@@ -298,6 +345,36 @@ function AudioCleanupContent() {
                       </Badge>
                     )}
                   </div>
+
+                  {!isRecording && recordedPreviewUrl && audioFile && (
+                    <div className="mt-6 p-4 bg-muted rounded-lg space-y-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-medium truncate">Recorded: {audioFile.name}</p>
+                          <p className="text-sm text-muted-foreground">
+                            Size: {(audioFile.size / 1024 / 1024).toFixed(2)} MB
+                          </p>
+                        </div>
+                        <Badge variant="secondary">Ready</Badge>
+                      </div>
+
+                      <audio
+                        ref={recordedAudioRef}
+                        src={recordedPreviewUrl}
+                        className="w-full"
+                        controls
+                      />
+
+                      <div className="flex items-center gap-2">
+                        <Button onClick={deleteRecording} variant="outline" size="sm">
+                          Delete
+                        </Button>
+                        <Button onClick={retakeRecording} variant="default" size="sm">
+                          Retake
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             </TabsContent>
@@ -378,12 +455,46 @@ function AudioCleanupContent() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Loader2 className="h-5 w-5 animate-spin text-primary" />
-                  Processing Audio
+                  Audio Cleanup
                 </CardTitle>
-                <CardDescription>
-                  Status: {currentJob.status} - Job running in background
-                </CardDescription>
               </CardHeader>
+              <CardContent>
+                {(() => {
+                  const s = (currentJob.status || '').toLowerCase();
+                  const phase =
+                    s === 'finishing' ? 'Finishing' :
+                    s === 'running' || s === 'processing' ? 'Running' :
+                    s === 'queued' || s === 'pending' ? 'Queued' :
+                    'Working';
+
+                  const progress =
+                    phase === 'Queued' ? 25 :
+                    phase === 'Running' ? 65 :
+                    phase === 'Finishing' ? 90 :
+                    50;
+
+                  const predictionId = (currentJob.input_data as any)?.replicate_prediction_id;
+
+                  return (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-sm font-medium">Step: {phase}</span>
+                        {predictionId ? (
+                          <span className="text-xs text-muted-foreground">Prediction: {String(predictionId).slice(0, 8)}…</span>
+                        ) : null}
+                      </div>
+                      <Progress value={progress} className="w-full" />
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <span className={phase === 'Queued' ? 'text-foreground font-medium' : ''}>Queued</span>
+                        <span>→</span>
+                        <span className={phase === 'Running' ? 'text-foreground font-medium' : ''}>Running</span>
+                        <span>→</span>
+                        <span className={phase === 'Finishing' ? 'text-foreground font-medium' : ''}>Finishing</span>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </CardContent>
             </Card>
           )}
           

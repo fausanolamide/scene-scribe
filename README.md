@@ -1,177 +1,231 @@
-# Supabase CLI
+# NollyAI Studio 🎬
 
-[![Coverage Status](https://coveralls.io/repos/github/supabase/cli/badge.svg?branch=main)](https://coveralls.io/github/supabase/cli?branch=main) [![Bitbucket Pipelines](https://img.shields.io/bitbucket/pipelines/supabase-cli/setup-cli/master?style=flat-square&label=Bitbucket%20Canary)](https://bitbucket.org/supabase-cli/setup-cli/pipelines) [![Gitlab Pipeline Status](https://img.shields.io/gitlab/pipeline-status/sweatybridge%2Fsetup-cli?label=Gitlab%20Canary)
-](https://gitlab.com/sweatybridge/setup-cli/-/pipelines)
+**Professional AI-Powered Video Production Studio for Nollywood**
 
-[Supabase](https://supabase.io) is an open source Firebase alternative. We're building the features of Firebase using enterprise-grade open source tools.
+A complete SaaS platform for film pre-production, VFX workflows, and AI-assisted content creation, specifically designed for Nollywood productions.
 
-This repository contains all the functionality for Supabase CLI.
+**Status**: ✅ **All Core Functions Working**
 
-- [x] Running Supabase locally
-- [x] Managing database migrations
-- [x] Creating and deploying Supabase Functions
-- [x] Generating types directly from your database schema
-- [x] Making authenticated HTTP requests to [Management API](https://supabase.com/docs/reference/api/introduction)
+---
 
-## Getting started
-
-### Install the CLI
-
-Available via [NPM](https://www.npmjs.com) as dev dependency. To install:
+## 🚀 Quick Start
 
 ```bash
-npm i supabase --save-dev
+# Install dependencies
+npm install
+
+# Start development server
+npm run dev
 ```
 
-When installing with yarn 4, you need to disable experimental fetch with the following nodejs config.
+---
 
-```
-NODE_OPTIONS=--no-experimental-fetch yarn add supabase
-```
+## 🔧 Configuration
 
-> **Note**
-For Bun versions below v1.0.17, you must add `supabase` as a [trusted dependency](https://bun.sh/guides/install/trusted) before running `bun add -D supabase`.
+### Required Supabase Secrets
 
-<details>
-  <summary><b>macOS</b></summary>
-
-  Available via [Homebrew](https://brew.sh). To install:
-
-  ```sh
-  brew install supabase/tap/supabase
-  ```
-
-  To install the beta release channel:
-  
-  ```sh
-  brew install supabase/tap/supabase-beta
-  brew link --overwrite supabase-beta
-  ```
-  
-  To upgrade:
-
-  ```sh
-  brew upgrade supabase
-  ```
-</details>
-
-<details>
-  <summary><b>Windows</b></summary>
-
-  Available via [Scoop](https://scoop.sh). To install:
-
-  ```powershell
-  scoop bucket add supabase https://github.com/supabase/scoop-bucket.git
-  scoop install supabase
-  ```
-
-  To upgrade:
-
-  ```powershell
-  scoop update supabase
-  ```
-</details>
-
-<details>
-  <summary><b>Linux</b></summary>
-
-  Available via [Homebrew](https://brew.sh) and Linux packages.
-
-  #### via Homebrew
-
-  To install:
-
-  ```sh
-  brew install supabase/tap/supabase
-  ```
-
-  To upgrade:
-
-  ```sh
-  brew upgrade supabase
-  ```
-
-  #### via Linux packages
-
-  Linux packages are provided in [Releases](https://github.com/supabase/cli/releases). To install, download the `.apk`/`.deb`/`.rpm`/`.pkg.tar.zst` file depending on your package manager and run the respective commands.
-
-  ```sh
-  sudo apk add --allow-untrusted <...>.apk
-  ```
-
-  ```sh
-  sudo dpkg -i <...>.deb
-  ```
-
-  ```sh
-  sudo rpm -i <...>.rpm
-  ```
-
-  ```sh
-  sudo pacman -U <...>.pkg.tar.zst
-  ```
-</details>
-
-<details>
-  <summary><b>Other Platforms</b></summary>
-
-  You can also install the CLI via [go modules](https://go.dev/ref/mod#go-install) without the help of package managers.
-
-  ```sh
-  go install github.com/supabase/cli@latest
-  ```
-
-  Add a symlink to the binary in `$PATH` for easier access:
-
-  ```sh
-  ln -s "$(go env GOPATH)/bin/cli" /usr/bin/supabase
-  ```
-
-  This works on other non-standard Linux distros.
-</details>
-
-<details>
-  <summary><b>Community Maintained Packages</b></summary>
-
-  Available via [pkgx](https://pkgx.sh/). Package script [here](https://github.com/pkgxdev/pantry/blob/main/projects/supabase.com/cli/package.yml).
-  To install in your working directory:
-
-  ```bash
-  pkgx install supabase
-  ```
-
-  Available via [Nixpkgs](https://nixos.org/). Package script [here](https://github.com/NixOS/nixpkgs/blob/master/pkgs/development/tools/supabase-cli/default.nix).
-</details>
-
-### Run the CLI
+Configure these in your Supabase project dashboard → Settings → Edge Functions → Secrets:
 
 ```bash
-supabase bootstrap
+# AI Services (required for core functionality)
+OPENAI_API_KEY=sk-xxx           # Get from https://platform.openai.com/api-keys
+REPLICATE_API_KEY=r8_xxx        # Get from https://replicate.com/account/api-tokens
+
+# Payment (optional - dev mode works without)
+PAYSTACK_SECRET_KEY=sk_live_xxx # Get from https://dashboard.paystack.co/#/settings/developer
 ```
 
-Or using npx:
+### Environment Variables
 
-```bash
-npx supabase bootstrap
+The frontend uses these variables (already configured):
+- `VITE_SUPABASE_URL` - Supabase project URL
+- `VITE_SUPABASE_ANON_KEY` - Supabase anonymous key
+
+---
+
+## 💰 Token System
+
+### How Tokens Work
+
+- Users get **10 free tokens daily** (configurable)
+- Tokens are used to run AI models
+- Users can purchase more tokens via Paystack
+
+### Token Configuration
+
+**Daily Free Tokens** - Edit `supabase/functions/daily-tokens/index.ts`:
+```typescript
+const CONFIG = {
+  DAILY_FREE_TOKENS: 10,  // Tokens per day
+  RESET_HOURS: 24,        // Reset period
+};
 ```
 
-The bootstrap command will guide you through the process of setting up a Supabase project using one of the [starter](https://github.com/supabase-community/supabase-samples/blob/main/samples.json) templates.
-
-## Docs
-
-Command & config reference can be found [here](https://supabase.com/docs/reference/cli/about).
-
-## Breaking changes
-
-We follow semantic versioning for changes that directly impact CLI commands, flags, and configurations.
-
-However, due to dependencies on other service images, we cannot guarantee that schema migrations, seed.sql, and generated types will always work for the same CLI major version. If you need such guarantees, we encourage you to pin a specific version of CLI in package.json.
-
-## Developing
-
-To run from source:
-
-```sh
-# Go >= 1.22
-go run . help
+**Token Packages** - Edit `supabase/functions/paystack-payment/index.ts`:
+```typescript
+const TOKEN_PACKAGES = {
+  starter: { tokens: 50, amount: 500, name: 'Starter Pack' },   // ₦500
+  standard: { tokens: 150, amount: 1000, name: 'Standard Pack' }, // ₦1000
+  premium: { tokens: 500, amount: 3000, name: 'Premium Pack' },   // ₦3000
+  pro: { tokens: 1500, amount: 8000, name: 'Pro Pack' },          // ₦8000
+};
 ```
+
+> **Note**: Also update `src/hooks/useTokens.tsx` to match frontend packages.
+
+### Admin Credit Management
+
+Grant admin access to manage credits:
+```sql
+SELECT grant_admin_by_email('user@example.com');
+```
+
+Admins can add/deduct credits via the Admin dashboard at `/admin`.
+
+---
+
+## 🎬 Core Features
+
+### Account Tiers
+- **Free**: AI Chat, Script Breakdown
+- **Pro**: + Audio Cleanup, 3D Mesh Generator  
+- **Studio**: + Motion Generator, Storyboard/Moodboard, VFX & Animation
+- **Enterprise**: All features + Priority Support
+- **VIP Access**: Users with "ovieadidi" email get full access automatically
+
+### ✅ Script Analysis & Breakdown
+- AI-powered script analysis using OpenAI
+- Automatic character, scene, location, and prop extraction
+
+### ✅ VFX Tools
+- **Motion Generator** (Studio): AI mocap data generation
+- **Storyboard/Moodboard** (Studio): Visual planning tools
+- **Rotoscoping/Tracking**: Video background removal
+- **Color Grading**: AI-powered color correction
+- **Mesh Generator**: Text-to-3D model generation
+
+### ✅ Admin Dashboard
+- User & Account Tier Management
+- Credit/Wallet Management
+- Job Queue Monitoring
+- System Health Check
+
+### ✅ Token & Billing
+- Daily free tokens
+- Paystack payment integration
+- Admin credit management
+
+---
+
+## 📁 Project Structure
+
+```
+src/
+├── components/          # Reusable UI components
+│   ├── ui/             # shadcn/ui components
+│   └── TokenDisplay.tsx # Token balance display
+├── hooks/
+│   ├── useAuth.tsx     # Authentication hook
+│   └── useTokens.tsx   # Token management hook
+├── pages/
+│   ├── Dashboard.tsx   # Main project dashboard
+│   ├── Admin.tsx       # Admin panel
+│   └── Payment.tsx     # Token purchase page
+└── integrations/
+    └── supabase/       # Supabase client & types
+
+supabase/
+├── functions/
+│   ├── daily-tokens/       # Free token claims
+│   ├── paystack-payment/   # Payment processing
+│   ├── manage-credits/     # Admin credit management
+│   ├── script-analyzer/    # Script analysis
+│   ├── simple-roto/        # Video rotoscoping
+│   └── mesh-generator/     # 3D mesh generation
+└── config.toml             # Edge function config
+```
+
+---
+
+## 🔐 Security
+
+### Row-Level Security (RLS)
+All tables have RLS enabled. Users can only access their own data.
+
+### Admin Access
+Admin role is stored in `user_roles` table (not in profiles to prevent privilege escalation).
+
+```typescript
+// Check admin status
+const { data: roles } = await supabase
+  .from('user_roles')
+  .select('role')
+  .eq('user_id', userId)
+  .eq('role', 'admin');
+const isAdmin = roles?.length > 0;
+```
+
+---
+
+## 🧪 Development Mode
+
+When Paystack key is not configured, the payment system works in dev mode:
+- Mock payment URLs are generated
+- Tokens are added immediately for testing
+- A warning message is shown to users
+
+---
+
+## 📝 Database Functions
+
+```sql
+-- Add credits to user
+SELECT add_user_credits('user-uuid', 100);
+
+-- Deduct credits from user
+SELECT deduct_user_credits('user-uuid', 50);
+
+-- Grant admin role
+SELECT grant_admin_by_email('admin@example.com');
+```
+
+---
+
+## 🔧 API Endpoints (Edge Functions)
+
+| Function | Purpose | Auth Required |
+|----------|---------|---------------|
+| `daily-tokens` | Free token claims | Yes |
+| `paystack-payment` | Payment processing | Yes |
+| `manage-credits` | Admin credit management | Yes (Admin) |
+| `chat-send` | AI chat assistant | Yes |
+| `script-analyzer` | Script breakdown | Yes |
+| `simple-roto` | Video rotoscoping | Yes |
+| `simple-color-grade` | Color grading | Yes |
+| `mesh-generator` | 3D model generation | Yes |
+
+---
+
+## 🚀 Deployment
+
+Edge functions deploy automatically with Lovable.
+
+To configure secrets:
+1. Go to Supabase Dashboard → Settings → Edge Functions
+2. Add required secrets (OPENAI_API_KEY, REPLICATE_API_KEY, PAYSTACK_SECRET_KEY)
+
+---
+
+## 🤝 Contributing
+
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Test thoroughly
+5. Submit a pull request
+
+---
+
+## 📄 License
+
+MIT License - see LICENSE file for details.

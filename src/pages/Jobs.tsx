@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { JobStatusBadge, JobStatusDot, type JobStatus } from '@/components/JobStatusBadge';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
-import { RefreshCw, Clock, CheckCircle, XCircle, Loader2 } from 'lucide-react';
+import { RefreshCw, Clock, CheckCircle, XCircle, Loader2, Download, Play, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { formatDistanceToNow } from 'date-fns';
@@ -276,6 +276,67 @@ function JobsContent() {
                     {job.error_message && (
                       <div className="mt-3 p-2 bg-red-50 dark:bg-red-950/20 rounded text-sm text-red-600">
                         {job.error_message}
+                      </div>
+                    )}
+                    
+                    {/* Output Display */}
+                    {job.status === 'done' && job.output_data?.output_url && (
+                      <div className="mt-3 p-3 bg-green-50 dark:bg-green-950/20 rounded border border-green-200 dark:border-green-800">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <CheckCircle className="h-4 w-4 text-green-600" />
+                            <span className="text-sm font-medium text-green-900 dark:text-green-100">Output Ready</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {(job.type === 'audio-clean' || job.type.includes('audio')) && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  const audio = new Audio(job.output_data.output_url);
+                                  audio.play().catch(err => toast.error('Failed to play audio'));
+                                }}
+                              >
+                                <Play className="h-3 w-3 mr-1" />
+                                Play
+                              </Button>
+                            )}
+                            {(job.type.includes('video') || job.type === 'roto' || job.type === 'color-grade') && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => window.open(job.output_data.output_url, '_blank')}
+                              >
+                                <Eye className="h-3 w-3 mr-1" />
+                                View
+                              </Button>
+                            )}
+                            <Button
+                              variant="default"
+                              size="sm"
+                              onClick={async () => {
+                                try {
+                                  const response = await fetch(job.output_data.output_url);
+                                  const blob = await response.blob();
+                                  const url = window.URL.createObjectURL(blob);
+                                  const a = document.createElement('a');
+                                  a.href = url;
+                                  a.download = `${job.type}-${job.id.slice(0, 8)}.${job.type === 'audio-clean' ? 'wav' : 'mp4'}`;
+                                  document.body.appendChild(a);
+                                  a.click();
+                                  document.body.removeChild(a);
+                                  window.URL.revokeObjectURL(url);
+                                  toast.success('Download started');
+                                } catch (err) {
+                                  window.open(job.output_data.output_url, '_blank');
+                                }
+                              }}
+                            >
+                              <Download className="h-3 w-3 mr-1" />
+                              Download
+                            </Button>
+                          </div>
+                        </div>
                       </div>
                     )}
                   </CardContent>

@@ -10,7 +10,7 @@ const GROQ_API_KEY = Deno.env.get('GROQ_API_KEY');
 const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY');
 const HF_API_TOKEN = Deno.env.get('HF_API_TOKEN');
 const HF_TRANSLATOR_ENDPOINT = Deno.env.get('HF_TRANSLATOR_ENDPOINT') ||
-  'https://api-inference.huggingface.co/models/HelpMumHQ/AI-translator-eng-to-9ja';
+  'https://router.huggingface.co/hf-inference/models/HelpMumHQ/AI-translator-eng-to-9ja';
 
 // Practical upper bound to avoid model context overflows/timeouts.
 // If you change this, also update frontend warnings.
@@ -56,6 +56,38 @@ const languageCodeToHF = (lang: string) => {
   return normalized;
 };
 
+const normalizeHFEndpoint = (endpoint: string) => {
+  const trimmed = String(endpoint || '').trim();
+  if (!trimmed) return '';
+
+  // Hugging Face deprecated api-inference.huggingface.co (returns 410 Gone). Migrate automatically.
+  if (trimmed.includes('api-inference.huggingface.co')) {
+    // Old style: https://api-inference.huggingface.co/models/<model>
+    // New style (provider explicitly set to HF Inference):
+    // https://router.huggingface.co/hf-inference/models/<model>
+    return trimmed.replace(
+      'https://api-inference.huggingface.co/models/',
+      'https://router.huggingface.co/hf-inference/models/'
+    );
+  }
+
+  // If the user passes a model id instead of a URL.
+  if (!/^https?:\/\//i.test(trimmed)) {
+    const modelId = trimmed.replace(/^models\//i, '');
+    return `https://router.huggingface.co/hf-inference/models/${modelId}`;
+  }
+
+  // If they used router.huggingface.co/models/<model>, add provider prefix.
+  if (trimmed.startsWith('https://router.huggingface.co/models/')) {
+    return trimmed.replace(
+      'https://router.huggingface.co/models/',
+      'https://router.huggingface.co/hf-inference/models/',
+    );
+  }
+
+  return trimmed;
+};
+
 async function callHFTranslate(args: {
   token: string;
   endpoint: string;
@@ -63,12 +95,17 @@ async function callHFTranslate(args: {
   tgtLang: string;
   text: string;
 }) {
+  const normalizedEndpoint = normalizeHFEndpoint(args.endpoint);
+  if (!normalizedEndpoint) {
+    throw new Error('HF translator endpoint is not configured');
+  }
+
   // HF Serverless Inference can return 503 while model spins up.
   const maxAttempts = 3;
   let lastErr: string | null = null;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const res = await fetch(args.endpoint, {
+    const res = await fetch(normalizedEndpoint, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${args.token}`,

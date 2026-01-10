@@ -4,7 +4,7 @@ import { Loader2, CheckCircle, XCircle, Clock, RotateCcw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 
-export type JobStatus = 'pending' | 'processing' | 'done' | 'failed' | 'running';
+export type JobStatus = 'pending' | 'queued' | 'processing' | 'running' | 'finishing' | 'done' | 'completed' | 'failed';
 
 interface JobStatusBadgeProps {
   status: JobStatus;
@@ -26,6 +26,12 @@ const statusConfig: Record<JobStatus, {
     icon: <Clock className="h-3 w-3" />,
     className: 'border-orange-400 text-orange-600 bg-orange-50 dark:bg-orange-950/20'
   },
+  queued: {
+    label: 'Queued',
+    variant: 'outline',
+    icon: <Clock className="h-3 w-3" />,
+    className: 'border-orange-400 text-orange-600 bg-orange-50 dark:bg-orange-950/20'
+  },
   processing: {
     label: 'Processing',
     variant: 'secondary',
@@ -38,7 +44,19 @@ const statusConfig: Record<JobStatus, {
     icon: <Loader2 className="h-3 w-3 animate-spin" />,
     className: 'border-blue-400 text-blue-600 bg-blue-50 dark:bg-blue-950/20'
   },
+  finishing: {
+    label: 'Finishing',
+    variant: 'secondary',
+    icon: <Loader2 className="h-3 w-3 animate-spin" />,
+    className: 'border-blue-400 text-blue-600 bg-blue-50 dark:bg-blue-950/20'
+  },
   done: {
+    label: 'Completed',
+    variant: 'default',
+    icon: <CheckCircle className="h-3 w-3" />,
+    className: 'border-green-400 text-green-600 bg-green-50 dark:bg-green-950/20'
+  },
+  completed: {
     label: 'Completed',
     variant: 'default',
     icon: <CheckCircle className="h-3 w-3" />,
@@ -101,9 +119,12 @@ export function JobStatusBadge({
 export function JobStatusDot({ status }: { status: JobStatus }) {
   const colorMap: Record<JobStatus, string> = {
     pending: 'bg-orange-400',
+    queued: 'bg-orange-400',
     processing: 'bg-blue-400 animate-pulse',
     running: 'bg-blue-400 animate-pulse',
+    finishing: 'bg-blue-400 animate-pulse',
     done: 'bg-green-400',
+    completed: 'bg-green-400',
     failed: 'bg-red-400'
   };
 

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { jsPDF } from 'jspdf';
+import html2canvas from 'html2canvas';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -698,56 +699,93 @@ function ScriptBreakdownContent() {
     }
   };
 
-  const downloadTranslatedScript = (langCode: string, text: string, format: 'txt' | 'pdf' = 'txt') => {
+  const downloadTranslatedScript = async (langCode: string, text: string, format: 'txt' | 'pdf' = 'txt') => {
     const langName = africanLanguages.find(l => l.code === langCode)?.name || langCode;
     const timestamp = new Date().toLocaleDateString();
     
     if (format === 'pdf') {
-      const doc = new jsPDF();
-      const pageWidth = doc.internal.pageSize.getWidth();
-      const pageHeight = doc.internal.pageSize.getHeight();
-      const margin = 20;
-      const maxWidth = pageWidth - margin * 2;
-      let yPosition = margin;
-      
-      // Title
-      doc.setFontSize(18);
-      doc.setFont('helvetica', 'bold');
-      doc.text('Translated Script', margin, yPosition);
-      yPosition += 10;
-      
-      // Subtitle with language and date
-      doc.setFontSize(12);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(100);
-      doc.text(`Language: ${langName} • Generated: ${timestamp}`, margin, yPosition);
-      yPosition += 15;
-      
-      // Divider line
-      doc.setDrawColor(200);
-      doc.line(margin, yPosition, pageWidth - margin, yPosition);
-      yPosition += 10;
-      
-      // Content
-      doc.setTextColor(0);
-      doc.setFontSize(11);
-      doc.setFont('helvetica', 'normal');
-      
-      // Split text into lines that fit the page width
-      const lines = doc.splitTextToSize(text, maxWidth);
-      const lineHeight = 6;
-      
-      for (const line of lines) {
-        if (yPosition + lineHeight > pageHeight - margin) {
-          doc.addPage();
-          yPosition = margin;
+      try {
+        // Create a temporary container for rendering
+        const container = document.createElement('div');
+        container.style.position = 'absolute';
+        container.style.left = '-9999px';
+        container.style.width = '210mm'; // A4 width
+        container.style.padding = '20mm';
+        container.style.backgroundColor = 'white';
+        container.style.fontFamily = 'Arial, sans-serif';
+        container.style.fontSize = '12pt';
+        container.style.lineHeight = '1.6';
+        container.style.color = 'black';
+        
+        // Add content with proper formatting
+        container.innerHTML = `
+          <div style="margin-bottom: 20px;">
+            <h1 style="font-size: 24pt; margin: 0; font-weight: bold;">Translated Script</h1>
+            <p style="font-size: 11pt; color: #666; margin: 5px 0 0 0;">Language: ${langName} • Generated: ${timestamp}</p>
+            <hr style="border: none; border-top: 1px solid #ccc; margin: 15px 0;" />
+          </div>
+          <div style="white-space: pre-wrap; word-wrap: break-word;">${text
+            .split(/\n\n+/)
+            .map(para => {
+              const trimmed = para.trim();
+              if (!trimmed) return '';
+              
+              // Check if it's a heading or character name
+              const isHeading = /^(FADE|INT\.|EXT\.|TITLE|À|NÍ|NÍ NÚ|TI|ṢÍṢẸ́|PÀDÉ)/i.test(trimmed);
+              const isCharacterName = trimmed === trimmed.toUpperCase() && 
+                                      trimmed.length < 50 && 
+                                      !trimmed.includes('.');
+              
+              if (isHeading || isCharacterName) {
+                return `<p style="margin: 15px 0 8px 0; font-weight: bold; font-size: 13pt;">${trimmed}</p>`;
+              }
+              return `<p style="margin: 8px 0;">${trimmed}</p>`;
+            })
+            .join('')}</div>
+        `;
+        
+        document.body.appendChild(container);
+        
+        // Render to canvas
+        const canvas = await html2canvas(container, {
+          scale: 2,
+          useCORS: true,
+          logging: false,
+          backgroundColor: '#ffffff'
+        });
+        
+        document.body.removeChild(container);
+        
+        // Convert to PDF
+        const imgData = canvas.toDataURL('image/png');
+        const pdf = new jsPDF('p', 'mm', 'a4');
+        const pdfWidth = pdf.internal.pageSize.getWidth();
+        const pdfHeight = pdf.internal.pageSize.getHeight();
+        const imgWidth = canvas.width;
+        const imgHeight = canvas.height;
+        const ratio = Math.min(pdfWidth / imgWidth, pdfHeight / imgHeight);
+        const imgX = (pdfWidth - imgWidth * ratio) / 2;
+        const imgY = 0;
+        
+        pdf.addImage(imgData, 'PNG', imgX, imgY, imgWidth * ratio, imgHeight * ratio);
+        
+        // Handle multiple pages if content is long
+        let heightLeft = imgHeight * ratio - pdfHeight;
+        let position = 0;
+        
+        while (heightLeft > 0) {
+          position -= pdfHeight;
+          pdf.addPage();
+          pdf.addImage(imgData, 'PNG', imgX, position, imgWidth * ratio, imgHeight * ratio);
+          heightLeft -= pdfHeight;
         }
-        doc.text(line, margin, yPosition);
-        yPosition += lineHeight;
+        
+        pdf.save(`script_${langName.toLowerCase()}_${Date.now()}.pdf`);
+        toast.success('PDF downloaded with full Unicode support!');
+      } catch (error) {
+        console.error('PDF generation error:', error);
+        toast.error('Failed to generate PDF. Try downloading as text instead.');
       }
-      
-      doc.save(`script_${langName.toLowerCase()}_${Date.now()}.pdf`);
-      toast.success('PDF downloaded!');
     } else {
       const blob = new Blob([text], { type: 'text/plain' });
       const url = URL.createObjectURL(blob);

@@ -16,8 +16,29 @@ const HF_TRANSLATOR_ENDPOINT = Deno.env.get('HF_TRANSLATOR_ENDPOINT') ||
 // If you change this, also update frontend warnings.
 const MAX_TRANSLATION_CHARS = 20_000;
 
+// Clean and normalize text before translation
+const preprocessText = (text: string): string => {
+  return text
+    // Normalize whitespace
+    .replace(/[ \t]+/g, ' ')
+    // Remove page numbers (common patterns)
+    .replace(/^\s*\d+\s*$/gm, '')
+    .replace(/^\s*-\s*\d+\s*-\s*$/gm, '')
+    .replace(/^\s*Page \d+\s*$/gim, '')
+    // Remove excessive newlines but preserve paragraph breaks
+    .replace(/\n{3,}/g, '\n\n')
+    // Trim each line
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line.length > 0)
+    .join('\n')
+    .trim();
+};
+
 const splitIntoChunks = (text: string, maxChars: number) => {
-  const lines = text.split(/\r?\n/);
+  // First preprocess the text
+  const cleanText = preprocessText(text);
+  const lines = cleanText.split(/\r?\n/);
   const chunks: string[] = [];
   let current = "";
 
@@ -25,11 +46,19 @@ const splitIntoChunks = (text: string, maxChars: number) => {
     const next = current.length === 0 ? line : `${current}\n${line}`;
     if (next.length > maxChars) {
       if (current.length > 0) chunks.push(current);
-      // If a single line is huge, hard-split it.
+      // If a single line is huge, try to split at sentence boundaries
       if (line.length > maxChars) {
-        for (let i = 0; i < line.length; i += maxChars) {
-          chunks.push(line.slice(i, i + maxChars));
+        const sentences = line.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [line];
+        let sentenceChunk = '';
+        for (const sentence of sentences) {
+          if ((sentenceChunk + sentence).length > maxChars) {
+            if (sentenceChunk) chunks.push(sentenceChunk.trim());
+            sentenceChunk = sentence;
+          } else {
+            sentenceChunk += sentence;
+          }
         }
+        if (sentenceChunk.trim()) chunks.push(sentenceChunk.trim());
         current = "";
       } else {
         current = line;
@@ -178,13 +207,16 @@ async function callGroqTranslate(
           role: 'system',
           content: `You are a professional translator specializing in film/TV scripts.
 
-Translate the following English text to ${languageName}.
+Translate the following text to ${languageName}. The source text may be in any language.
 
 Rules:
-- Output ONLY the translation.
-- Preserve line breaks and paragraph structure.
-- Keep scene headings (INT./EXT., DAY/NIGHT) and character names EXACTLY as-is (do not translate those tokens).
-- Keep proper nouns (names/places) unchanged.
+- Translate EVERYTHING including scene headings, action lines, dialogue, and formatting terms.
+- Translate screenplay terms: "FADE IN" → equivalent in ${languageName}, "INT." → "Interior" equivalent, "EXT." → "Exterior" equivalent, "DAY/NIGHT" → time equivalents.
+- Translate ALL text including character actions, scene descriptions, and technical directions.
+- Output ONLY the translated text with NO explanations.
+- Preserve the original paragraph structure and line breaks.
+- Keep character names and proper nouns (places) unchanged unless they have standard translations.
+- Maintain screenplay formatting style (uppercase for character names, scene headings, etc.).
 `,
         },
         { role: 'user', content: chunk },
@@ -222,13 +254,16 @@ async function callOpenAITranslate(
           role: 'system',
           content: `You are a professional translator specializing in film/TV scripts.
 
-Translate the following English text to ${languageName}.
+Translate the following text to ${languageName}. The source text may be in any language.
 
 Rules:
-- Output ONLY the translation.
-- Preserve line breaks and paragraph structure.
-- Keep scene headings (INT./EXT., DAY/NIGHT) and character names EXACTLY as-is (do not translate those tokens).
-- Keep proper nouns (names/places) unchanged.
+- Translate EVERYTHING including scene headings, action lines, dialogue, and formatting terms.
+- Translate screenplay terms: "FADE IN" → equivalent in ${languageName}, "INT." → "Interior" equivalent, "EXT." → "Exterior" equivalent, "DAY/NIGHT" → time equivalents.
+- Translate ALL text including character actions, scene descriptions, and technical directions.
+- Output ONLY the translated text with NO explanations.
+- Preserve the original paragraph structure and line breaks.
+- Keep character names and proper nouns (places) unchanged unless they have standard translations.
+- Maintain screenplay formatting style (uppercase for character names, scene headings, etc.).
 `,
         },
         { role: 'user', content: chunk },
@@ -253,7 +288,11 @@ serve(async (req) => {
 
   try {
     if (!GROQ_API_KEY && !OPENAI_API_KEY && !HF_API_TOKEN) {
-      throw new Error('No translation provider configured (set HF_API_TOKEN, GROQ_API_KEY, or OPENAI_API_KEY)');
+      throw new Error('No translation provider configured (set GROQ_API_KEY, OPENAI_API_KEY, or HF_API_TOKEN)');
+    }
+
+    if (!GROQ_API_KEY) {
+      console.warn('Warning: GROQ_API_KEY not set. If OpenAI fails, translations will fail.');
     }
 
     const supabase = createClient(
@@ -348,18 +387,18 @@ serve(async (req) => {
         const normalizedTarget = String(targetLang).toLowerCase();
         const isYorubaIgbo = ['yoruba', 'igbo', 'yo', 'ig'].includes(normalizedTarget);
 
-        // 1) Prefer HF HelpMum translator for Yoruba/Igbo when configured.
-        const useHF = !!HF_API_TOKEN && isYorubaIgbo;
+        // 1) HF model is deprecated, skip it entirely
+        const useHF = false;
 
-        // 2) Otherwise, prefer OpenAI for Yoruba/Igbo when available.
-        const useOpenAI = !!OPENAI_API_KEY && isYorubaIgbo && !useHF;
+        // 2) Prefer OpenAI for Yoruba/Igbo when available.
+        const useOpenAI = !!OPENAI_API_KEY && isYorubaIgbo;
 
         // 3) Otherwise fallback to Groq.
         const useGroq = !useHF && !useOpenAI;
 
         console.log(
           `Translating to ${languageName} using ` +
-            (useHF ? 'Hugging Face (HelpMumHQ/AI-translator-eng-to-9ja)' : useOpenAI ? 'OpenAI' : 'Groq') +
+            (useOpenAI ? 'OpenAI' : 'Groq') +
             '...'
         );
 
@@ -369,17 +408,24 @@ serve(async (req) => {
         for (const chunk of chunks) {
           if (!chunk.trim()) continue;
 
-          const translatedChunk = useHF
-            ? await callHFTranslate({
-                token: HF_API_TOKEN!,
-                endpoint: HF_TRANSLATOR_ENDPOINT,
-                srcLang: 'en',
-                tgtLang: languageCodeToHF(normalizedTarget),
-                text: chunk,
-              })
-            : useOpenAI
-              ? await callOpenAITranslate(OPENAI_API_KEY!, 'gpt-4o-mini', languageName, chunk)
-              : await callGroqTranslate(GROQ_API_KEY!, 'llama-3.3-70b-versatile', languageName, chunk);
+          let translatedChunk = '';
+          
+          // Try OpenAI first for Yoruba/Igbo if configured
+          if (useOpenAI) {
+            try {
+              translatedChunk = await callOpenAITranslate(OPENAI_API_KEY!, 'gpt-4o-mini', languageName, chunk);
+            } catch (error) {
+              console.log(`OpenAI failed, falling back to Groq: ${error.message}`);
+              // Fallback to Groq if OpenAI fails
+              if (!GROQ_API_KEY) {
+                throw new Error('OpenAI failed and Groq is not configured');
+              }
+              translatedChunk = await callGroqTranslate(GROQ_API_KEY, 'llama-3.3-70b-versatile', languageName, chunk);
+            }
+          } else {
+            // Use Groq directly
+            translatedChunk = await callGroqTranslate(GROQ_API_KEY!, 'llama-3.3-70b-versatile', languageName, chunk);
+          }
 
           translatedChunks.push(translatedChunk);
         }

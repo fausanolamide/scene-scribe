@@ -1,6 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0"
-import Replicate from "https://esm.sh/replicate@0.25.2"
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -15,10 +14,11 @@ serve(async (req) => {
   let jobId: string | null = null;
 
   try {
-    const REPLICATE_API_TOKEN = Deno.env.get('REPLICATE_API_TOKEN')
-    if (!REPLICATE_API_TOKEN) {
-      throw new Error('REPLICATE_API_TOKEN is not configured')
+    const replicateToken = Deno.env.get('REPLICATE_API_TOKEN') || Deno.env.get('REPLICATE_API_KEY')
+    if (!replicateToken) {
+      throw new Error('REPLICATE_API_TOKEN (or REPLICATE_API_KEY) is not configured')
     }
+    const replicateWebhookSecret = Deno.env.get('REPLICATE_WEBHOOK_SECRET')
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
@@ -46,11 +46,12 @@ serve(async (req) => {
     }
 
     const body = await req.json()
-    const { audioUrl, projectId } = body
+    const { audioUrl, file_path, projectId, preset } = body
+    const resolvedAudioUrl = audioUrl || file_path
 
-    console.log('Step 1: Received request with audioUrl:', audioUrl ? audioUrl.substring(0, 50) + '...' : 'MISSING')
+    console.log('Step 1: Received request with audioUrl:', resolvedAudioUrl ? resolvedAudioUrl.substring(0, 50) + '...' : 'MISSING')
 
-    if (!audioUrl) {
+    if (!resolvedAudioUrl) {
       return new Response(
         JSON.stringify({ error: 'Audio URL is required' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -59,13 +60,35 @@ serve(async (req) => {
 
     // Check user credits (10 credits per audio cleanup)
     console.log('Step 2: Checking user credits for user:', user.id)
-    const { data: profile, error: profileError } = await supabase
+    let { data: profile, error: profileError } = await supabase
       .from('profiles')
       .select('credits_remaining')
       .eq('id', user.id)
-      .single()
+      .maybeSingle()
 
-    if (profileError) {
+    // If profile doesn't exist, create one with default credits
+    if (!profile) {
+      console.log('Profile not found, creating with default credits...')
+      const { data: newProfile, error: createError } = await supabase
+        .from('profiles')
+        .insert({
+          id: user.id,
+          email: user.email || 'unknown@example.com',
+          credits_remaining: 100,
+          credits_used: 0
+        })
+        .select('credits_remaining')
+        .maybeSingle()
+
+      if (createError) {
+        console.error('Profile creation error:', createError)
+        return new Response(
+          JSON.stringify({ error: `Failed to create profile: ${createError.message}` }),
+          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
+      profile = newProfile
+    } else if (profileError) {
       console.error('Profile fetch error:', profileError)
       return new Response(
         JSON.stringify({ error: `Failed to fetch profile: ${profileError.message}` }),
@@ -75,7 +98,7 @@ serve(async (req) => {
 
     console.log('Step 2b: Profile credits:', profile?.credits_remaining)
 
-    if (!profile || profile.credits_remaining < 10) {
+    if (!profile || (profile.credits_remaining !== null && profile.credits_remaining < 10)) {
       return new Response(
         JSON.stringify({ error: 'Insufficient credits. Need 10 credits for audio cleanup.' }),
         { status: 402, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -84,15 +107,15 @@ serve(async (req) => {
 
     console.log('Step 3: Creating job record...')
 
-    // Create job record with processing status
+    // Create job record (async processing)
     const { data: job, error: jobError } = await supabase
       .from('jobs')
       .insert({
         user_id: user.id,
         project_id: projectId || null,
         type: 'audio-clean',
-        status: 'processing',
-        input_data: { file_url: audioUrl }
+        status: 'queued',
+        input_data: { file_url: resolvedAudioUrl, preset: preset || null }
       })
       .select()
       .single()
@@ -114,94 +137,60 @@ serve(async (req) => {
       .update({ credits_remaining: profile.credits_remaining - 10 })
       .eq('id', user.id)
 
-    // Use Replicate playmore/speech-enhancer for audio denoising
-    const replicate = new Replicate({ auth: REPLICATE_API_TOKEN })
+    // Start Replicate async prediction (webhook-based to avoid edge timeouts)
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
+    const webhookUrl = `${supabaseUrl}/functions/v1/replicate-audio-clean-webhook?job_id=${job.id}`
 
-    console.log('Step 5: Calling Replicate API (playmore/speech-enhancer)...')
-    console.log('Audio URL being processed:', audioUrl)
+    console.log('Step 5: Creating Replicate prediction (async)...')
+    console.log('Audio URL being processed:', resolvedAudioUrl)
 
-    let output: any;
-    
-    try {
-      output = await replicate.run(
-        "playmore/speech-enhancer:de680605b626691a987a46d3c6b672cb411b9e9cca026cfcb946607165391087",
-        {
-          input: {
-            audio: audioUrl,
-            model: "mossformer2_se_48k"
-          }
-        }
-      )
-    } catch (replicateError: any) {
-      console.error('Replicate API error:', replicateError)
-      
-      // Provide more specific error message
-      const errorMessage = replicateError?.response?.data?.detail || 
-                          replicateError?.message || 
-                          'Audio processing model failed'
-      
-      // Update job with error
+    const predictionResp = await fetch('https://api.replicate.com/v1/predictions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Token ${replicateToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        version: "de680605b626691a987a46d3c6b672cb411b9e9cca026cfcb946607165391087",
+        input: {
+          audio: resolvedAudioUrl,
+          model: "mossformer2_se_48k"
+        },
+        webhook: webhookUrl,
+        webhook_events_filter: ["completed"]
+      })
+    })
+
+    const predictionData = await predictionResp.json().catch(() => null)
+    if (!predictionResp.ok) {
+      const details = predictionData ? JSON.stringify(predictionData) : await predictionResp.text().catch(() => '')
       await supabase.from('jobs').update({
         status: 'failed',
-        error_message: `Replicate API error: ${errorMessage}`,
+        error_message: `Failed to start Replicate prediction: ${details || predictionResp.statusText}`,
         completed_at: new Date().toISOString()
       }).eq('id', job.id)
-      
-      throw new Error(`Audio processing failed: ${errorMessage}. Please check that the audio file is accessible and in a supported format (MP3, WAV, FLAC, M4A).`)
+      throw new Error(`Failed to start audio cleanup: ${details || predictionResp.statusText}`)
     }
 
-    console.log('Audio enhancement output:', output)
-
-    // resemble-enhance returns the cleaned audio URL directly
-    const cleanedAudioUrl = typeof output === 'string' ? output : output?.output || output?.audio
-
-    if (!cleanedAudioUrl) {
-      throw new Error('No cleaned audio URL returned from model')
-    }
-
-    // Update job with results
+    const predictionId = predictionData?.id as string | undefined
     await supabase.from('jobs').update({
-      status: 'done',
-      output_data: { 
-        output_url: cleanedAudioUrl,
-        model: 'playmore/speech-enhancer',
-        denoising: true
+      status: 'running',
+      input_data: {
+        file_url: resolvedAudioUrl,
+        preset: preset || null,
+        replicate_prediction_id: predictionId || null,
+        replicate_model: 'playmore/speech-enhancer'
       },
-      completed_at: new Date().toISOString()
+      updated_at: new Date().toISOString()
     }).eq('id', job.id)
 
-    // Store cleaned audio as user asset
-    await supabase.from('user_assets').insert({
-      user_id: user.id,
-      project_id: projectId || null,
-      filename: `cleaned_audio_${Date.now()}.wav`,
-      file_url: cleanedAudioUrl,
-      file_type: 'audio',
-      storage_path: `cleaned-audio/${user.id}/${job.id}`,
-      metadata: {
-        source_audio: audioUrl,
-        model: 'resemble-ai/resemble-enhance',
-        job_id: job.id
-      },
-      processing_status: 'completed'
-    })
-
-    // Send notification
-    await supabase.from('notifications').insert({
-      user_id: user.id,
-      title: 'Audio Cleaned',
-      message: 'Your audio has been successfully denoised and enhanced.',
-      type: 'success'
-    })
-
-    console.log('Audio cleanup completed for job:', job.id)
+    console.log('Replicate prediction created:', predictionId)
 
     return new Response(JSON.stringify({
       success: true,
       job_id: job.id,
-      output_url: cleanedAudioUrl,
-      message: 'Audio cleaned with noise reduction and enhancement',
-      cost_model: 'resemble-ai/resemble-enhance'
+      prediction_id: predictionId,
+      message: 'Audio cleanup started. Results will appear when processing completes.'
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 200,

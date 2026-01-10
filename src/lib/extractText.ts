@@ -33,16 +33,49 @@ async function extractTextFromPdf(file: File): Promise<string> {
     const page = await pdf.getPage(pageNumber);
     const content = await page.getTextContent();
 
-    const line = content.items
-      .map((item) => (isPdfTextItem(item) ? item.str : ''))
-      .join(' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+    // Preserve structure by tracking Y positions
+    let currentY = -1;
+    let currentLine = '';
+    const pageLines: string[] = [];
 
-    if (line) pages.push(line);
+    for (const item of content.items) {
+      if (!isPdfTextItem(item)) continue;
+
+      // Check if this is a new line (different Y position)
+      const itemY = (item as any).transform?.[5] || 0;
+      if (currentY !== -1 && Math.abs(itemY - currentY) > 2) {
+        // Save current line and start new one
+        if (currentLine.trim()) {
+          pageLines.push(currentLine.trim());
+        }
+        currentLine = item.str;
+      } else {
+        // Continue current line
+        currentLine += (currentLine && !currentLine.endsWith(' ') && !item.str.startsWith(' ') ? ' ' : '') + item.str;
+      }
+      currentY = itemY;
+    }
+
+    // Add final line
+    if (currentLine.trim()) {
+      pageLines.push(currentLine.trim());
+    }
+
+    // Join lines with proper paragraph detection
+    const pageText = pageLines.join('\n').trim();
+    if (pageText) pages.push(pageText);
   }
 
-  return pages.join('\n\n').trim();
+  // Clean up the extracted text
+  let fullText = pages.join('\n\n');
+  
+  // Remove excessive whitespace while preserving structure
+  fullText = fullText
+    .replace(/[ \t]+/g, ' ')  // Multiple spaces/tabs to single space
+    .replace(/\n{3,}/g, '\n\n')  // Max 2 consecutive newlines
+    .trim();
+
+  return fullText;
 }
 
 async function extractTextFromDocx(file: File): Promise<string> {

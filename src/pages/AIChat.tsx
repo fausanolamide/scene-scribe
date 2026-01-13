@@ -1,4 +1,4 @@
-import { Bot, Sparkles } from "lucide-react";
+import { Bot, MessageSquare, Sparkles } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -12,6 +12,16 @@ import { useTranslation } from "react-i18next";
 
 function AIChatContent() {
   const { t } = useTranslation();
+  const quickCommands = [
+    "Analyze my script structure",
+    "Create a shooting schedule",
+    "List all props needed",
+    "Budget breakdown for Act 1",
+  ];
+
+  const sendQuickCommand = (cmd: string) => {
+    window.dispatchEvent(new CustomEvent("ai-quick-command", { detail: cmd }));
+  };
   return (
     <div className="container mx-auto p-6 h-[calc(100vh-80px)] min-h-0 flex flex-col">
       <div className="mb-6">
@@ -69,11 +79,30 @@ function AIChatContent() {
             </CardContent>
           </Card>
 
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <MessageSquare className="h-5 w-5 text-primary" />
+                Quick Commands
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              {quickCommands.map((cmd) => (
+                <button
+                  key={cmd}
+                  onClick={() => sendQuickCommand(cmd)}
+                  className="w-full text-left p-2 bg-muted/50 rounded text-xs font-mono hover:bg-muted transition"
+                >
+                  “{cmd}”
+                </button>
+              ))}
+            </CardContent>
+          </Card>
         </div>
 
         {/* Chat Interface */}
         <div className="lg:col-span-2 min-h-0">
-          <ChatAssistant projectId="global" />
+          <ChatAssistant projectId="global" quickCommands={quickCommands} />
         </div>
       </div>
     </div>

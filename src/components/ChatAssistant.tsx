@@ -26,10 +26,9 @@ interface ChatMessage {
 
 interface ChatAssistantProps {
   projectId?: string;
-  quickCommands?: string[];
 }
 
-export function ChatAssistant({ projectId: initialProjectId, quickCommands = [] }: ChatAssistantProps) {
+export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProps) {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -134,64 +133,6 @@ export function ChatAssistant({ projectId: initialProjectId, quickCommands = [] 
       });
     },
   });
-
-  const runQuickCommand = useCallback(async (command: string) => {
-    if (isLoading) return;
-    if (!inProjectContext) {
-      toast({
-        title: "Select a project",
-        description: "Pick a project to send AI requests and save outputs.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    const tempUser: ChatMessage = {
-      id: crypto.randomUUID(),
-      message: command,
-      is_ai_response: false,
-      created_at: new Date().toISOString(),
-      user_id: user?.id || 'local',
-    };
-    const tempBot: ChatMessage = {
-      id: crypto.randomUUID(),
-      message: '…',
-      is_ai_response: true,
-      created_at: new Date().toISOString(),
-      user_id: 'ai',
-    };
-    setLocalMessages((prev) => [...prev, tempUser, tempBot]);
-
-    try {
-      setIsLoading(true);
-      const aiResp = await sendMessageMutation.mutateAsync(command);
-      setLocalMessages((prev) => {
-        const filtered = prev.filter((m) => m.id !== tempBot.id && m.id !== tempUser.id);
-        return [
-          ...filtered,
-          tempUser,
-          {
-            ...tempBot,
-            message: aiResp?.response || aiResp?.data || 'No response received',
-          },
-        ];
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  }, [inProjectContext, isLoading, sendMessageMutation, toast, user?.id]);
-
-  // Listen for quick-command events dispatched from other UI (e.g., Quick Commands card)
-  useEffect(() => {
-    const handler = (event: Event) => {
-      const custom = event as CustomEvent<string>;
-      if (typeof custom.detail === 'string') {
-        runQuickCommand(custom.detail);
-      }
-    };
-    window.addEventListener('ai-quick-command', handler as EventListener);
-    return () => window.removeEventListener('ai-quick-command', handler as EventListener);
-  }, [runQuickCommand]);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -304,23 +245,6 @@ export function ChatAssistant({ projectId: initialProjectId, quickCommands = [] 
           </p>
         )}
       </CardHeader>
-
-      {quickCommands.length > 0 && (
-        <div className="px-4 pb-2 flex flex-wrap gap-2">
-          {quickCommands.map((cmd) => (
-            <Button
-              key={cmd}
-              variant="secondary"
-              size="sm"
-              onClick={() => runQuickCommand(cmd)}
-              disabled={!inProjectContext || isLoading}
-              className="justify-start"
-            >
-              {cmd}
-            </Button>
-          ))}
-        </div>
-      )}
 
       <CardContent className="flex-1 flex flex-col p-0 min-h-0">
         <ScrollArea className="flex-1 px-4" ref={scrollAreaRef}>

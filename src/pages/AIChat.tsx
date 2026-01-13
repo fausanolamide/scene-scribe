@@ -6,9 +6,18 @@ import { useTranslation } from 'react-i18next';
 
 function AIChatContent() {
   const { t } = useTranslation();
+  const quickCommands = [
+    "Analyze my script structure",
+    "Create a shooting schedule",
+    "List all props needed",
+    "Budget breakdown for Act 1",
+  ];
 
+  const sendQuickCommand = (cmd: string) => {
+    window.dispatchEvent(new CustomEvent('ai-quick-command', { detail: cmd }));
+  };
   return (
-    <div className="container mx-auto p-6 h-full">
+    <div className="container mx-auto p-6 h-[calc(100vh-80px)] min-h-0 flex flex-col">
       <div className="mb-6">
         <div className="flex items-center gap-3 mb-4">
           <div className="p-2 bg-primary/10 rounded-lg">
@@ -23,7 +32,7 @@ function AIChatContent() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-[calc(100vh-200px)]">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1 min-h-0">
         {/* Info Cards */}
         <div className="lg:col-span-1 space-y-4">
           <Card>
@@ -66,25 +75,22 @@ function AIChatContent() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
-              <div className="p-2 bg-muted/50 rounded text-xs font-mono">
-                "Analyze my script structure"
-              </div>
-              <div className="p-2 bg-muted/50 rounded text-xs font-mono">
-                "Create a shooting schedule"
-              </div>
-              <div className="p-2 bg-muted/50 rounded text-xs font-mono">
-                "List all props needed"
-              </div>
-              <div className="p-2 bg-muted/50 rounded text-xs font-mono">
-                "Budget breakdown for Act 1"
-              </div>
+              {quickCommands.map((cmd) => (
+                <button
+                  key={cmd}
+                  onClick={() => sendQuickCommand(cmd)}
+                  className="w-full text-left p-2 bg-muted/50 rounded text-xs font-mono hover:bg-muted transition"
+                >
+                  “{cmd}”
+                </button>
+              ))}
             </CardContent>
           </Card>
         </div>
 
         {/* Chat Interface */}
-        <div className="lg:col-span-2">
-          <ChatAssistant projectId="global" />
+        <div className="lg:col-span-2 min-h-0">
+          <ChatAssistant projectId="global" quickCommands={quickCommands} />
         </div>
       </div>
     </div>

@@ -183,11 +183,16 @@ export class AIService {
 
   async chatAssistant(message: string, projectId?: string, options?: AIServiceOptions) {
     try {
-      const { data, error } = await supabase.functions.invoke('chat-send', {
-        body: { userMessage: message, projectId }
+      const authToken = (await supabase.auth.getSession()).data.session?.access_token;
+      const { data, error } = await supabase.functions.invoke('ai-assistant', {
+        body: { message, projectId },
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
       });
-      
-      if (error) throw error;
+
+      if (error || !data) {
+        throw new Error(error?.message || 'Failed to reach AI assistant edge function');
+      }
+
       return { data: data.response, response: data.response, metrics: data.metrics };
     } catch (error) {
       console.error('Chat assistant error:', error);

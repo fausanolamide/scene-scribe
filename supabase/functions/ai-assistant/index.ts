@@ -39,31 +39,37 @@ serve(async (req) => {
 
     // Get project context and scripts (handle case where projectId is undefined)
     if (projectId) {
-      const { data: projectData, error } = await supabase
+      // Fetch project without relying on FK joins (schema may not have relationships)
+      const { data: projectData, error: projectFetchError } = await supabase
         .from('projects')
-        .select(`
-          *,
-          scripts (
-            id,
-            title,
-            content,
-            parsed_data
-          )
-        `)
+        .select('*')
         .eq('id', projectId)
         .single();
 
       project = projectData;
-      projectError = error;
+      projectError = projectFetchError;
 
-      // Get breakdowns separately to avoid join issues
       if (project && !projectError) {
-        const { data: breakdownsData } = await supabase
-          .from('breakdowns')
-          .select('type, content')
-          .in('script_id', project.scripts?.map((s: any) => s.id) || []);
-        
-        project.breakdowns = breakdownsData || [];
+        // Fetch scripts for this project
+        const { data: scriptsData } = await supabase
+          .from('scripts')
+          .select('id, title, content, parsed_data, project_id')
+          .eq('project_id', projectId);
+
+        project.scripts = scriptsData || [];
+
+        // Fetch breakdowns for the scripts
+        const scriptIds = (scriptsData || []).map((s: any) => s.id);
+        if (scriptIds.length > 0) {
+          const { data: breakdownsData } = await supabase
+            .from('breakdowns')
+            .select('type, content, script_id')
+            .in('script_id', scriptIds);
+
+          project.breakdowns = breakdownsData || [];
+        } else {
+          project.breakdowns = [];
+        }
       }
     }
 

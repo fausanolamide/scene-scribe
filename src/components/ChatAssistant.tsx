@@ -1,9 +1,16 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { Send, Bot, User, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
@@ -18,10 +25,11 @@ interface ChatMessage {
 }
 
 interface ChatAssistantProps {
-  projectId: string;
+  projectId?: string;
+  quickCommands?: string[];
 }
 
-export function ChatAssistant({ projectId }: ChatAssistantProps) {
+export function ChatAssistant({ projectId: initialProjectId, quickCommands = [] }: ChatAssistantProps) {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -29,19 +37,55 @@ export function ChatAssistant({ projectId }: ChatAssistantProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [localMessages, setLocalMessages] = useState<ChatMessage[]>([]);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const [selectedProjectId, setSelectedProjectId] = useState(initialProjectId || '');
 
   const isValidUUID = (id?: string) =>
     !!id && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id);
-  const inProjectContext = isValidUUID(projectId);
+  const inProjectContext = isValidUUID(selectedProjectId);
+  const selectedProject = useRef<{ id: string; name: string } | null>(null);
+
+  // Fetch user's projects for selection
+  const { data: projects = [], isLoading: projectsLoading } = useQuery({
+    queryKey: ['projects', user?.id],
+    queryFn: async () => {
+      if (!user) return [];
+      const { data, error } = await supabase
+        .from('projects')
+        .select('id, name')
+        .order('updated_at', { ascending: false });
+      if (error) throw error;
+      return data as { id: string; name: string }[];
+    },
+    enabled: !!user,
+  });
+
+  // Auto-select first project if none chosen
+  useEffect(() => {
+    if (!selectedProjectId && projects.length > 0) {
+      setSelectedProjectId(projects[0].id);
+    }
+  }, [projects, selectedProjectId]);
+
+  useEffect(() => {
+    const match = projects.find((p) => p.id === selectedProjectId) || null;
+    selectedProject.current = match;
+  }, [projects, selectedProjectId]);
+
+  // Reset local messages when switching context
+  useEffect(() => {
+    if (!inProjectContext) {
+      setLocalMessages([]);
+    }
+  }, [selectedProjectId, inProjectContext]);
 
   // Fetch chat messages only in project context
   const { data: dbMessages = [] } = useQuery({
-    queryKey: ['chat-messages', projectId],
+    queryKey: ['chat-messages', selectedProjectId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('chat_messages')
         .select('*')
-        .eq('project_id', projectId!)
+        .eq('project_id', selectedProjectId!)
         .order('created_at', { ascending: true });
       
       if (error) throw error;
@@ -50,57 +94,28 @@ export function ChatAssistant({ projectId }: ChatAssistantProps) {
     enabled: inProjectContext,
   });
 
-  const messages = inProjectContext ? dbMessages : localMessages;
+  // Combine persisted messages (if any) with local optimistic ones
+  const messages = inProjectContext ? [...dbMessages, ...localMessages] : localMessages;
 
   // Send message mutation with robust error handling
   const sendMessageMutation = useMutation({
     mutationFn: async (userMessage: string) => {
       try {
         const authToken = (await supabase.auth.getSession()).data.session?.access_token;
-        
-        if (!authToken) {
-          throw new Error('Authentication required');
+        const { data, error } = await supabase.functions.invoke('ai-assistant', {
+          body: { 
+            projectId: inProjectContext ? selectedProjectId : undefined, 
+            message: userMessage 
+          },
+          headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined
+        });
+
+        if (error || !data) {
+          console.error('ai-assistant failed:', error);
+          throw new Error(error?.message || 'Failed to reach AI assistant edge function');
         }
 
-        // Call chat-send function instead of broken llama-chat
-        const { data: aiResponse, error: aiError } = await supabase.functions
-          .invoke('chat-send', {
-            body: { 
-              projectId: inProjectContext ? projectId : null, 
-              userMessage: userMessage 
-            },
-            headers: {
-              Authorization: `Bearer ${authToken}`
-            }
-          });
-
-        if (aiError) {
-          console.error('Error calling AI:', aiError);
-          throw new Error(aiError.message || 'Failed to get AI response');
-        }
-
-        if (!inProjectContext) {
-          // For local chat, also update local state
-          const userMsg: ChatMessage = {
-            id: crypto.randomUUID(),
-            message: userMessage,
-            is_ai_response: false,
-            created_at: new Date().toISOString(),
-            user_id: user?.id || 'local'
-          };
-
-          const aiMsg: ChatMessage = {
-            id: crypto.randomUUID(),
-            message: aiResponse?.response || 'No response received',
-            is_ai_response: true,
-            created_at: new Date().toISOString(),
-            user_id: user?.id || 'local'
-          };
-
-          setLocalMessages(prev => [...prev, userMsg, aiMsg]);
-        }
-
-        return aiResponse;
+        return data;
       } catch (error) {
         console.error('Chat error:', error);
         throw error;
@@ -108,7 +123,7 @@ export function ChatAssistant({ projectId }: ChatAssistantProps) {
     },
     onSuccess: () => {
       if (inProjectContext) {
-        queryClient.invalidateQueries({ queryKey: ['chat-messages', projectId] });
+        queryClient.invalidateQueries({ queryKey: ['chat-messages', selectedProjectId] });
       }
     },
     onError: (error: any) => {
@@ -120,16 +135,109 @@ export function ChatAssistant({ projectId }: ChatAssistantProps) {
     },
   });
 
+  const runQuickCommand = useCallback(async (command: string) => {
+    if (isLoading) return;
+    if (!inProjectContext) {
+      toast({
+        title: "Select a project",
+        description: "Pick a project to send AI requests and save outputs.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const tempUser: ChatMessage = {
+      id: crypto.randomUUID(),
+      message: command,
+      is_ai_response: false,
+      created_at: new Date().toISOString(),
+      user_id: user?.id || 'local',
+    };
+    const tempBot: ChatMessage = {
+      id: crypto.randomUUID(),
+      message: '…',
+      is_ai_response: true,
+      created_at: new Date().toISOString(),
+      user_id: 'ai',
+    };
+    setLocalMessages((prev) => [...prev, tempUser, tempBot]);
+
+    try {
+      setIsLoading(true);
+      const aiResp = await sendMessageMutation.mutateAsync(command);
+      setLocalMessages((prev) => {
+        const filtered = prev.filter((m) => m.id !== tempBot.id && m.id !== tempUser.id);
+        return [
+          ...filtered,
+          tempUser,
+          {
+            ...tempBot,
+            message: aiResp?.response || aiResp?.data || 'No response received',
+          },
+        ];
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [inProjectContext, isLoading, sendMessageMutation, toast, user?.id]);
+
+  // Listen for quick-command events dispatched from other UI (e.g., Quick Commands card)
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const custom = event as CustomEvent<string>;
+      if (typeof custom.detail === 'string') {
+        runQuickCommand(custom.detail);
+      }
+    };
+    window.addEventListener('ai-quick-command', handler as EventListener);
+    return () => window.removeEventListener('ai-quick-command', handler as EventListener);
+  }, [runQuickCommand]);
+
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!message.trim() || isLoading) return;
+    if (!inProjectContext) {
+      toast({
+        title: "Select a project",
+        description: "Pick a project to send AI requests and save outputs.",
+        variant: "destructive",
+      });
+      return;
+    }
 
     const userMessage = message.trim();
+    const tempUser: ChatMessage = {
+      id: crypto.randomUUID(),
+      message: userMessage,
+      is_ai_response: false,
+      created_at: new Date().toISOString(),
+      user_id: user?.id || 'local',
+    };
+    const tempBot: ChatMessage = {
+      id: crypto.randomUUID(),
+      message: '…',
+      is_ai_response: true,
+      created_at: new Date().toISOString(),
+      user_id: 'ai',
+    };
+
     setMessage('');
+    setLocalMessages((prev) => [...prev, tempUser, tempBot]);
     setIsLoading(true);
 
     try {
-      await sendMessageMutation.mutateAsync(userMessage);
+      const aiResp = await sendMessageMutation.mutateAsync(userMessage);
+      setLocalMessages((prev) => {
+        const filtered = prev.filter((m) => m.id !== tempBot.id && m.id !== tempUser.id);
+        return [
+          ...filtered,
+          tempUser,
+          {
+            ...tempBot,
+            message: aiResp?.response || aiResp?.data || 'No response received',
+          },
+        ];
+      });
     } finally {
       setIsLoading(false);
     }
@@ -146,22 +254,84 @@ export function ChatAssistant({ projectId }: ChatAssistantProps) {
   }, [messages]);
 
   return (
-    <Card className="h-full flex flex-col">
+    <Card className="h-full flex flex-col min-h-0">
       <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-lg">
-          <Bot className="h-5 w-5 text-primary" />
-          AI Assistant
-        </CardTitle>
+        <div className="flex items-center justify-between gap-3">
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <Bot className="h-5 w-5 text-primary" />
+            AI Assistant
+          </CardTitle>
+          <div className="w-72">
+            <Select
+              value={selectedProjectId}
+              onValueChange={setSelectedProjectId}
+              disabled={projectsLoading || projects.length === 0}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Select a project (required)" />
+              </SelectTrigger>
+              <SelectContent>
+                {projects.map((project) => (
+                  <SelectItem key={project.id} value={project.id}>
+                    {project.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        {inProjectContext ? (
+          <div className="flex items-center justify-between text-sm text-muted-foreground pt-1">
+            <span>
+              Context: {selectedProject.current?.name || 'Project'} — all prompts and saves stay in this project.
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8"
+              onClick={() => {
+                if (selectedProjectId) {
+                  window.open(`/project/${selectedProjectId}`, '_blank');
+                }
+              }}
+            >
+              View project assets
+            </Button>
+          </div>
+        ) : (
+          <p className="text-sm text-destructive pt-1">
+            Select a project to chat and save AI outputs.
+          </p>
+        )}
       </CardHeader>
-      
-      <CardContent className="flex-1 flex flex-col p-0">
+
+      {quickCommands.length > 0 && (
+        <div className="px-4 pb-2 flex flex-wrap gap-2">
+          {quickCommands.map((cmd) => (
+            <Button
+              key={cmd}
+              variant="secondary"
+              size="sm"
+              onClick={() => runQuickCommand(cmd)}
+              disabled={!inProjectContext || isLoading}
+              className="justify-start"
+            >
+              {cmd}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      <CardContent className="flex-1 flex flex-col p-0 min-h-0">
         <ScrollArea className="flex-1 px-4" ref={scrollAreaRef}>
           <div className="space-y-4 pb-4">
             {messages.length === 0 ? (
               <div className="text-center py-6 text-muted-foreground">
                 <Bot className="h-8 w-8 mx-auto mb-3 opacity-50" />
                 <p className="text-sm mb-4">
-                  Your Nollywood AI Assistant for complete pre-production support!
+                  {inProjectContext
+                    ? 'Your Nollywood AI Assistant for complete pre-production support!'
+                    : 'Select a project to enable AI assistance and asset saving.'}
                 </p>
                 <div className="bg-muted/50 p-3 rounded-lg text-xs space-y-2 text-left">
                   <div><strong>🎬 Script Analysis:</strong> Scene breakdown, character analysis, dialogue review</div>
@@ -222,13 +392,13 @@ export function ChatAssistant({ projectId }: ChatAssistantProps) {
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="Ask about script breakdown, scheduling..."
-              disabled={isLoading}
+              disabled={isLoading || !inProjectContext}
               className="flex-1"
             />
             <Button 
               type="submit" 
               size="icon"
-              disabled={isLoading || !message.trim()}
+              disabled={isLoading || !message.trim() || !inProjectContext}
             >
               <Send className="h-4 w-4" />
             </Button>

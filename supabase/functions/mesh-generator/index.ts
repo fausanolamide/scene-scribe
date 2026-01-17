@@ -31,11 +31,14 @@ const replicateHeaders = (token: string) => ({
   "Content-Type": "application/json",
 });
 
-async function getTrellisVersionId(token: string): Promise<string> {
-  const configured = Deno.env.get("REPLICATE_TRELLIS_VERSION")?.trim();
+async function getImageTo3DVersionId(token: string): Promise<string> {
+  // Check if specific version is configured
+  const configured = Deno.env.get("REPLICATE_IMAGE_TO_3D_VERSION")?.trim();
   if (configured) return configured;
 
-  const res = await fetch("https://api.replicate.com/v1/models/firtoz/trellis", {
+  // Use stability-ai/stable-point-e which is a reliable image-to-3D model
+  const modelName = "stability-ai/stable-point-e";
+  const res = await fetch(`https://api.replicate.com/v1/models/${modelName}`, {
     headers: replicateHeaders(token),
   });
 
@@ -50,7 +53,7 @@ async function getTrellisVersionId(token: string): Promise<string> {
   const versionId = data?.latest_version?.id;
   if (!versionId) {
     throw new Error(
-      "Replicate model metadata did not include latest_version.id; set REPLICATE_TRELLIS_VERSION",
+      "Replicate model metadata did not include latest_version.id; set REPLICATE_IMAGE_TO_3D_VERSION",
     );
   }
 
@@ -235,7 +238,7 @@ serve(async (req) => {
           project_id: project_id || null,
           type: 'mesh',
           status: 'processing',
-          input_data: { images: inputImages, prompt, preview_only, model: 'firtoz/trellis' }
+          input_data: { images: inputImages, prompt, preview_only, model: 'stability-ai/stable-point-e' }
         })
         .select()
         .single();
@@ -245,36 +248,24 @@ serve(async (req) => {
       jobId = job.id;
     }
 
-    const trellisVersion = await getTrellisVersionId(REPLICATE_API_TOKEN);
+    const trellisVersion = await getImageTo3DVersionId(REPLICATE_API_TOKEN);
 
     let prediction: any;
     if (isPoll) {
       prediction = await replicateGetPrediction(REPLICATE_API_TOKEN, prediction_id);
     } else {
-      // TRELLIS expects `images` as an array of URIs
-      const trellisInput: Record<string, unknown> = {
-        images: inputImages,
-        seed,
-        randomize_seed,
-        generate_color: typeof generate_color === "boolean" ? generate_color : true,
-        generate_normal: typeof generate_normal === "boolean" ? generate_normal : false,
-        generate_model: typeof generate_model === "boolean" ? generate_model : true,
-        save_gaussian_ply: typeof save_gaussian_ply === "boolean" ? save_gaussian_ply : false,
-        return_no_background: typeof return_no_background === "boolean" ? return_no_background : false,
-        ss_guidance_strength,
-        ss_sampling_steps,
-        slat_guidance_strength,
-        slat_sampling_steps,
-        mesh_simplify,
-        texture_size,
+      // Stable Point-E expects `image` as a single URI
+      const modelInput: Record<string, unknown> = {
+        image: inputImages[0], // Point-E takes single image
+        prompt: prompt || "a 3D model",
       };
 
-      // Remove undefined values (Replicate is picky on some deployments)
-      Object.keys(trellisInput).forEach((k) => {
-        if (trellisInput[k] === undefined) delete trellisInput[k];
+      // Remove undefined values
+      Object.keys(modelInput).forEach((k) => {
+        if (modelInput[k] === undefined) delete modelInput[k];
       });
 
-      prediction = await replicateCreatePrediction(REPLICATE_API_TOKEN, trellisVersion, trellisInput);
+      prediction = await replicateCreatePrediction(REPLICATE_API_TOKEN, trellisVersion, modelInput);
 
       await supabase
         .from('jobs')
@@ -309,11 +300,12 @@ serve(async (req) => {
 
     if (predictionStatus !== "succeeded") {
       const err = prediction?.error ? String(prediction.error) : "Unknown error";
-      throw new Error(`TRELLIS prediction ${predictionStatus}: ${err}`);
+      throw new Error(`Image-to-3D prediction ${predictionStatus}: ${err}`);
     }
 
-    const output = (prediction.output || {}) as TrellisOutput;
-    const modelFileUrl = output.model_file || null;
+    // Point-E returns output as a URL string directly
+    const output = prediction.output;
+    const modelFileUrl = typeof output === 'string' ? output : (output?.model_file || output?.glb || null);
 
     await supabase
       .from('jobs')
@@ -326,7 +318,7 @@ serve(async (req) => {
           source_images: inputImages,
           preview_only,
           replicate_prediction_id: prediction.id,
-          model: 'firtoz/trellis',
+          model: 'stability-ai/stable-point-e',
         },
         completed_at: new Date().toISOString(),
       })
@@ -395,7 +387,7 @@ serve(async (req) => {
           metadata: {
             source_images: inputImages,
             prompt: prompt || null,
-            model: 'firtoz/trellis',
+            model: 'stability-ai/stable-point-e',
             job_id: job.id,
             prediction_id: prediction.id,
             outputs: output,

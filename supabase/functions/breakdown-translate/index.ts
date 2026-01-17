@@ -287,12 +287,12 @@ serve(async (req) => {
   }
 
   try {
-    if (!OPENAI_API_KEY && !GROQ_API_KEY && !HF_API_TOKEN) {
-      throw new Error('No translation provider configured (set OPENAI_API_KEY or GROQ_API_KEY)');
+    if (!GROQ_API_KEY && !OPENAI_API_KEY && !HF_API_TOKEN) {
+      throw new Error('No translation provider configured (set GROQ_API_KEY, OPENAI_API_KEY, or HF_API_TOKEN)');
     }
 
-    if (!OPENAI_API_KEY) {
-      console.warn('Warning: OPENAI_API_KEY not set. Falling back to Groq if configured.');
+    if (!GROQ_API_KEY) {
+      console.warn('Warning: GROQ_API_KEY not set. If OpenAI fails, translations will fail.');
     }
 
     const supabase = createClient(
@@ -384,16 +384,21 @@ serve(async (req) => {
       const languageName = languageNames[targetLang.toLowerCase()] || targetLang;
       
       try {
+        const normalizedTarget = String(targetLang).toLowerCase();
+        const isYorubaIgbo = ['yoruba', 'igbo', 'yo', 'ig'].includes(normalizedTarget);
+
         // 1) HF model is deprecated, skip it entirely
         const useHF = false;
 
-        // 2) Prefer OpenAI for all languages when available, fallback to Groq.
-        const useOpenAI = !!OPENAI_API_KEY;
-        const useGroq = !useHF && !useOpenAI && !!GROQ_API_KEY;
+        // 2) Prefer OpenAI for Yoruba/Igbo when available.
+        const useOpenAI = !!OPENAI_API_KEY && isYorubaIgbo;
+
+        // 3) Otherwise fallback to Groq.
+        const useGroq = !useHF && !useOpenAI;
 
         console.log(
           `Translating to ${languageName} using ` +
-            (useOpenAI ? 'OpenAI (primary)' : useGroq ? 'Groq (fallback)' : 'unavailable') +
+            (useOpenAI ? 'OpenAI' : 'Groq') +
             '...'
         );
 
@@ -404,25 +409,22 @@ serve(async (req) => {
           if (!chunk.trim()) continue;
 
           let translatedChunk = '';
-          let usedModel = useOpenAI ? 'gpt-4o-mini' : 'llama-3.3-70b-versatile';
           
-          // Try OpenAI first if configured
+          // Try OpenAI first for Yoruba/Igbo if configured
           if (useOpenAI) {
             try {
               translatedChunk = await callOpenAITranslate(OPENAI_API_KEY!, 'gpt-4o-mini', languageName, chunk);
-              usedModel = 'gpt-4o-mini';
-            } catch (error: any) {
-              console.log(`OpenAI failed, falling back to Groq: ${error?.message || error}`);
+            } catch (error) {
+              console.log(`OpenAI failed, falling back to Groq: ${error.message}`);
+              // Fallback to Groq if OpenAI fails
               if (!GROQ_API_KEY) {
                 throw new Error('OpenAI failed and Groq is not configured');
               }
               translatedChunk = await callGroqTranslate(GROQ_API_KEY, 'llama-3.3-70b-versatile', languageName, chunk);
-              usedModel = 'llama-3.3-70b-versatile';
             }
           } else {
             // Use Groq directly
             translatedChunk = await callGroqTranslate(GROQ_API_KEY!, 'llama-3.3-70b-versatile', languageName, chunk);
-            usedModel = 'llama-3.3-70b-versatile';
           }
 
           translatedChunks.push(translatedChunk);
@@ -451,7 +453,11 @@ serve(async (req) => {
                 targetLanguage: languageName,
                 translationLength: translatedText.length,
                 translationType: 'script_translation',
-                model: useOpenAI ? 'gpt-4o-mini (primary, Groq fallback)' : 'llama-3.3-70b-versatile'
+                model: useHF
+                  ? 'HelpMumHQ/AI-translator-eng-to-9ja'
+                  : useOpenAI
+                    ? 'gpt-4o-mini'
+                    : 'llama-3.3-70b-versatile'
               },
               processing_status: 'completed'
             });
@@ -471,7 +477,7 @@ serve(async (req) => {
     return new Response(JSON.stringify({
       success: true,
       translations: translations,
-      model: useOpenAI ? "OpenAI gpt-4o-mini (Groq fallback if needed)" : "Groq llama-3.3-70b-versatile",
+      model: "auto (HF HelpMum for Yoruba/Igbo when available)",
       supportedLanguages: Object.keys(languageNames)
     }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

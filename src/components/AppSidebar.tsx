@@ -38,7 +38,7 @@ const navigationItems = [
   { title: "Script Breakdown", url: "/script-breakdown", icon: FileText, tier: 'free' },
   { title: "AI Assistant Chat", url: "/ai-chat", icon: Users, tier: 'free' },
   { title: "Audio Cleanup", url: "/audio-cleanup", icon: Film, tier: 'pro' },
-  { title: "3D Mesh Generator", url: "/mesh-generator", icon: Box, tier: 'pro' },
+  { title: "Image Generator", url: "/mesh-generator", icon: Box, tier: 'pro' },
   { title: "Motion Generator", url: "/motion-generator", icon: Film, tier: 'studio', studioOnly: true },
   { title: "Storyboard", url: "/storyboard", icon: Layout, tier: 'studio', studioOnly: true },
   { title: "VFX & Animation", url: "/vfx-animation", icon: Plus, tier: 'studio' },

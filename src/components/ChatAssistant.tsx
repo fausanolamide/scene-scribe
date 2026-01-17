@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { Send, Bot, User, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ScrollArea } from '@/components/ui/scroll-area';
+
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Select,
@@ -26,10 +26,15 @@ interface ChatMessage {
 
 interface ChatAssistantProps {
   projectId?: string;
-  quickCommands?: string[];
 }
 
-export function ChatAssistant({ projectId: initialProjectId, quickCommands = [] }: ChatAssistantProps) {
+const quickPrompts = [
+  "Analyze my script structure",
+  "Create a shooting schedule",
+  "List all props needed",
+];
+
+export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProps) {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -293,49 +298,41 @@ export function ChatAssistant({ projectId: initialProjectId, quickCommands = [] 
         )}
       </CardHeader>
 
-      {quickCommands.length > 0 && (
-        <div className="px-4 pb-2 flex flex-wrap gap-2">
-          {quickCommands.map((cmd) => (
-            <Button
-              key={cmd}
-              variant="secondary"
-              size="sm"
-              onClick={() => runQuickCommand(cmd)}
-              disabled={!inProjectContext || isLoading}
-              className="justify-start"
-            >
-              {cmd}
-            </Button>
-          ))}
-        </div>
-      )}
 
-      <CardContent className="flex-1 flex flex-col p-0 min-h-0">
-        <ScrollArea className="flex-1 px-4" ref={scrollAreaRef}>
+
+      <CardContent className="flex-1 flex flex-col p-0">
+        <div className="flex-1 px-4" ref={scrollAreaRef}>
           <div className="space-y-4 pb-4">
             {messages.length === 0 ? (
-              <div className="text-center py-6 text-muted-foreground">
-                <Bot className="h-8 w-8 mx-auto mb-3 opacity-50" />
-                <p className="text-sm mb-4">
+              <div className="flex flex-col items-center justify-center py-12 px-4">
+                <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-6">
+                  <Bot className="h-8 w-8 text-primary" />
+                </div>
+                <h3 className="text-lg font-medium mb-2">
+                  {inProjectContext ? 'How can I help you today?' : 'Welcome to AI Assistant'}
+                </h3>
+                <p className="text-muted-foreground text-center max-w-md mb-8">
                   {inProjectContext
-                    ? 'Your Nollywood AI Assistant for complete pre-production support!'
-                    : 'Select a project to enable AI assistance and asset saving.'}
+                    ? 'Ask me about script breakdowns, schedules, props, or any production planning.'
+                    : 'Select a project above to start chatting and save your results.'}
                 </p>
-                <div className="bg-muted/50 p-3 rounded-lg text-xs space-y-2 text-left">
-                  <div><strong>🎬 Script Analysis:</strong> Scene breakdown, character analysis, dialogue review</div>
-                  <div><strong>📋 Props & Costumes:</strong> Detailed prop lists, costume requirements, makeup notes</div>
-                  <div><strong>📍 Locations:</strong> Scene locations, set requirements, logistics planning</div>
-                  <div><strong>📅 Scheduling:</strong> Shooting schedules, call sheets, timeline optimization</div>
-                  <div><strong>👥 Cast Management:</strong> Character casting, extras coordination, talent scheduling</div>
-                  <div><strong>💰 Budget Planning:</strong> Cost breakdowns, resource allocation, vendor recommendations</div>
-                  <div><strong>🎞️ Post-Production:</strong> Editing workflows, VFX planning, audio requirements</div>
-                </div>
-                <div className="mt-4 text-xs space-y-1">
-                  <p className="font-medium">Try asking:</p>
-                  <p>"Generate a shooting schedule for all market scenes"</p>
-                  <p>"List all props needed for Scene 5"</p>
-                  <p>"What are the costume requirements for the main characters?"</p>
-                </div>
+                {inProjectContext && (
+                  <div className="flex flex-col gap-2 w-full max-w-sm">
+                    <p className="text-sm text-muted-foreground text-center mb-2">Try one of these:</p>
+                    {quickPrompts.map((prompt) => (
+                      <Button
+                        key={prompt}
+                        variant="outline"
+                        size="sm"
+                        className="justify-start h-auto py-3 px-4 text-left"
+                        onClick={() => runQuickCommand(prompt)}
+                        disabled={isLoading}
+                      >
+                        <span className="truncate">{prompt}</span>
+                      </Button>
+                    ))}
+                  </div>
+                )}
               </div>
             ) : (
               messages.map((msg) => (
@@ -372,7 +369,7 @@ export function ChatAssistant({ projectId: initialProjectId, quickCommands = [] 
               </div>
             )}
           </div>
-        </ScrollArea>
+        </div>
 
         <div className="border-t p-4">
           <form onSubmit={handleSendMessage} className="flex gap-2">

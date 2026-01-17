@@ -112,110 +112,108 @@ function DashboardContent() {
         title={t('projects')}
         description={t('manage_projects')}
         actions={
-          <div className="flex flex-col sm:flex-row gap-4 items-start">
-            <TokenDisplay />
-            <Dialog open={open} onOpenChange={setOpen}>
-              <DialogTrigger asChild>
-                <Button className="gap-2">
-                  <Plus className="h-4 w-4" />
-                  {t('new_project')}
-                </Button>
-              </DialogTrigger>
-            </Dialog>
-          </div>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+              <Button className="gap-2">
+                <Plus className="h-4 w-4" />
+                {t('new_project')}
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-[425px]">
+              <DialogHeader>
+                <DialogTitle>{t('create_new_project')}</DialogTitle>
+                <DialogDescription>
+                  {t('start_new_project')}
+                </DialogDescription>
+              </DialogHeader>
+              <form onSubmit={handleCreateProject} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="name">{t('project_name')}</Label>
+                  <Input
+                    id="name"
+                    name="name"
+                    placeholder={t('enter_project_name')}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="description">{t('description')}</Label>
+                  <Textarea
+                    id="description"
+                    name="description"
+                    placeholder={t('project_description')}
+                    rows={3}
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button 
+                    type="button" 
+                    variant="outline" 
+                    onClick={() => setOpen(false)}
+                  >
+                    {t('cancel')}
+                  </Button>
+                  <Button type="submit" disabled={isCreating}>
+                    {isCreating ? t('creating') : t('create_project')}
+                  </Button>
+                </div>
+              </form>
+            </DialogContent>
+          </Dialog>
         }
       />
 
-      {/* Create Project Dialog */}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogTrigger asChild>
-          <span className="hidden" />
-        </DialogTrigger>
-          <DialogContent className="sm:max-w-[425px]">
-            <DialogHeader>
-              <DialogTitle>{t('create_new_project')}</DialogTitle>
-              <DialogDescription>
-                {t('start_new_project')}
-              </DialogDescription>
-            </DialogHeader>
-            <form onSubmit={handleCreateProject} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="name">{t('project_name')}</Label>
-                <Input
-                  id="name"
-                  name="name"
-                  placeholder={t('enter_project_name')}
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="description">{t('description')}</Label>
-                <Textarea
-                  id="description"
-                  name="description"
-                  placeholder={t('project_description')}
-                  rows={3}
-                />
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button 
-                  type="button" 
-                  variant="outline" 
-                  onClick={() => setOpen(false)}
+      <div className="flex flex-col lg:flex-row gap-8">
+        <div className="flex-1 min-w-0">
+          {isLoading ? (
+            <CardSkeleton count={6} />
+          ) : projects.length > 0 ? (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {projects.map((project) => (
+                <Card 
+                  key={project.id} 
+                  className="cursor-pointer hover:shadow-lg transition-shadow"
+                  onClick={() => navigate(`/project/${project.id}`)}
                 >
-                  {t('cancel')}
-                </Button>
-                <Button type="submit" disabled={isCreating}>
-                  {isCreating ? t('creating') : t('create_project')}
-                </Button>
-              </div>
-            </form>
-        </DialogContent>
-      </Dialog>
-
-      {isLoading ? (
-        <CardSkeleton count={6} />
-      ) : projects.length > 0 ? (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {projects.map((project) => (
-            <Card 
-              key={project.id} 
-              className="cursor-pointer hover:shadow-lg transition-shadow"
-              onClick={() => navigate(`/project/${project.id}`)}
-            >
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <FolderOpen className="h-5 w-5 text-primary" />
-                  {project.name}
-                </CardTitle>
-                <CardDescription>
-                  {project.description || t('no_description')}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-center justify-between text-sm text-muted-foreground">
-                  <div className="flex items-center gap-1">
-                    <Calendar className="h-4 w-4" />
-                    {format(new Date(project.updated_at), 'MMM d, yyyy')}
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Users className="h-4 w-4" />
-                    {Array.isArray(project.project_collaborators) ? project.project_collaborators.length : 0} {t('collaborators')}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <FolderOpen className="h-5 w-5 text-primary" />
+                      {project.name}
+                    </CardTitle>
+                    <CardDescription>
+                      {project.description || t('no_description')}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex items-center justify-between text-sm text-muted-foreground">
+                      <div className="flex items-center gap-1">
+                        <Calendar className="h-4 w-4" />
+                        {format(new Date(project.updated_at), 'MMM d, yyyy')}
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Users className="h-4 w-4" />
+                        {Array.isArray(project.project_collaborators) ? project.project_collaborators.length : 0} {t('collaborators')}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={FolderOpen}
+              title={t('no_projects_yet')}
+              description={t('create_first_project_hint')}
+              actionLabel={t('create_first_project')}
+              onAction={() => setOpen(true)}
+            />
+          )}
         </div>
-      ) : (
-        <EmptyState
-          icon={FolderOpen}
-          title={t('no_projects_yet')}
-          description={t('create_first_project_hint')}
-          actionLabel={t('create_first_project')}
-          onAction={() => setOpen(true)}
-        />
-      )}
+
+        <div className="w-full lg:w-80 space-y-6">
+          <TokenDisplay />
+        </div>
+      </div>
     </div>
   );
 }

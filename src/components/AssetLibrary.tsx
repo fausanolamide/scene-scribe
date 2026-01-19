@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Download, Play, Trash2, FileText, Image, Video, Music, Box } from 'lucide-react';
+import { Download, Play, Trash2, FileText, Image, Video, Music, Box, FolderOpen } from 'lucide-react';
 import { toast } from 'sonner';
 import { MediaPreview } from '@/components/MediaPreview';
 import {
@@ -36,9 +36,16 @@ export function AssetLibrary({ projectId }: AssetLibraryProps) {
     queryFn: async () => {
       if (!user) return [];
       
+      // Fetch assets with project info via join
       let query = supabase
         .from('user_assets')
-        .select('*')
+        .select(`
+          *,
+          projects:project_id (
+            id,
+            name
+          )
+        `)
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
       
@@ -227,6 +234,16 @@ export function AssetLibrary({ projectId }: AssetLibraryProps) {
                     {formatFileSize(asset.file_size)}
                   </span>
                 </div>
+
+                {/* Project Badge */}
+                {asset.projects && (
+                  <div className="flex items-center gap-1.5">
+                    <FolderOpen className="h-3 w-3 text-muted-foreground" />
+                    <span className="text-xs text-muted-foreground truncate" title={asset.projects.name}>
+                      {asset.projects.name}
+                    </span>
+                  </div>
+                )}
 
                 <div className="text-xs text-muted-foreground">
                   <div>{t('type')}: {asset.file_type}</div>

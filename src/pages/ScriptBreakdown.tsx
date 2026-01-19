@@ -1093,8 +1093,8 @@ function ScriptBreakdownContent() {
                 </Card>
                 <Card>
                   <CardContent className="pt-6">
-                    <div className="text-2xl font-bold">{selectedBreakdown.statistics?.shooting_days_estimate || 0}</div>
-                    <div className="text-sm text-muted-foreground">Est. Days</div>
+                    <div className="text-2xl font-bold">{(selectedBreakdown.wardrobe || []).reduce((total, w) => total + (w.items?.length || 0), 0)}</div>
+                    <div className="text-sm text-muted-foreground">Costumes</div>
                   </CardContent>
                 </Card>
               </div>

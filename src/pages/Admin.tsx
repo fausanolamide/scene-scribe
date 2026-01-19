@@ -135,8 +135,12 @@ export default function Admin() {
   // Credit management mutations
   const addCreditsMutation = useMutation({
     mutationFn: async ({ userId, amount }: { userId: string; amount: number }) => {
+      const authToken = (await supabase.auth.getSession()).data.session?.access_token;
+      if (!authToken) throw new Error('Not authenticated');
+      
       const { data, error } = await supabase.functions.invoke('manage-credits', {
-        body: { action: 'add', userId, amount }
+        body: { action: 'add', userId, amount },
+        headers: { Authorization: `Bearer ${authToken}` }
       });
       if (error) throw error;
       return data;
@@ -154,8 +158,12 @@ export default function Admin() {
 
   const deductCreditsMutation = useMutation({
     mutationFn: async ({ userId, amount }: { userId: string; amount: number }) => {
+      const authToken = (await supabase.auth.getSession()).data.session?.access_token;
+      if (!authToken) throw new Error('Not authenticated');
+      
       const { data, error } = await supabase.functions.invoke('manage-credits', {
-        body: { action: 'deduct', userId, amount }
+        body: { action: 'deduct', userId, amount },
+        headers: { Authorization: `Bearer ${authToken}` }
       });
       if (error) throw error;
       return data;

@@ -5,33 +5,21 @@
  */
 
 import { useState } from 'react';
-import { Sparkles, Box, Film, AudioLines, Image, ArrowRight } from 'lucide-react';
+import { Sparkles, Box, Film, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { useNavigate } from 'react-router-dom';
 
+// Import content components from their respective pages
+import { AudioCleanupContent } from '@/pages/AudioCleanup';
+import { MeshGeneratorContent } from '@/pages/MeshGenerator';
+
 /* 
  * [COMMENTED_OUT] Roto Scoping and Color Process features
  * These are temporarily disabled and can be re-enabled later.
- * 
- * Required imports for Roto/Color features:
- * import { Download, Upload, Loader2, Settings, Zap, Folder } from 'lucide-react';
- * import { Input } from '@/components/ui/input';
- * import { Label } from '@/components/ui/label';
- * import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
- * import { Textarea } from '@/components/ui/textarea';
- * import { FileUploadZone } from '@/components/FileUploadZone';
- * import { MediaPreview } from '@/components/MediaPreview';
- * import { AdvancedColorGrading } from '@/components/AdvancedColorGrading';
- * import { supabase } from '@/integrations/supabase/client';
- * import { useAuth } from '@/hooks/useAuth';
- * import { toast } from 'sonner';
- * import { useParams } from 'react-router-dom';
- * import { useTranslation } from 'react-i18next';
- * import { useBackgroundProcessing } from '@/hooks/useBackgroundProcessing';
- * import { useJobStatus } from '@/hooks/useJobStatus';
+ * See git history for full implementation details.
  */
 
 function VFXAnimationContent() {
@@ -61,41 +49,17 @@ function VFXAnimationContent() {
           <TabsTrigger value="generator">Generator</TabsTrigger>
         </TabsList>
 
-        {/* Audio Cleanup Tab */}
+        {/* Audio Cleanup Tab - Embedded Content */}
         <TabsContent value="audio" className="space-y-6">
-          <Card>
-            <CardContent className="p-12 text-center">
-              <AudioLines className="h-16 w-16 mx-auto mb-4 text-primary opacity-70" />
-              <h3 className="text-xl font-semibold mb-2">Audio Cleanup</h3>
-              <p className="text-muted-foreground mb-4">
-                AI-powered audio enhancement and noise reduction for your film productions
-              </p>
-              <Button onClick={() => navigate('/audio-cleanup')} className="gap-2">
-                Open Audio Cleanup
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </CardContent>
-          </Card>
+          <AudioCleanupContent />
         </TabsContent>
 
-        {/* Image Generator Tab */}
+        {/* Image Generator Tab - Embedded Content */}
         <TabsContent value="image" className="space-y-6">
-          <Card>
-            <CardContent className="p-12 text-center">
-              <Image className="h-16 w-16 mx-auto mb-4 text-primary opacity-70" />
-              <h3 className="text-xl font-semibold mb-2">Image Generator</h3>
-              <p className="text-muted-foreground mb-4">
-                Generate high-quality images from text descriptions for your productions
-              </p>
-              <Button onClick={() => navigate('/mesh-generator')} className="gap-2">
-                Open Image Generator
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </CardContent>
-          </Card>
+          <MeshGeneratorContent />
         </TabsContent>
 
-        {/* Generator Tab - Contains 3D and Motion Generator */}
+        {/* Generator Tab - Contains 3D and Motion Generator Links */}
         <TabsContent value="generator" className="space-y-6">
           <Card>
             <CardHeader>
@@ -159,31 +123,8 @@ function VFXAnimationContent() {
         </TabsContent>
 
         {/* 
-         * [COMMENTED_OUT] Roto Scoping Tab
-         * This feature is temporarily disabled. To re-enable:
-         * 1. Uncomment the TabsTrigger in the TabsList
-         * 2. Uncomment the TabsContent below
-         * 3. Restore the required imports and state variables
-         *
-         * <TabsTrigger value="roto">Roto Scoping</TabsTrigger>
-         * 
-         * <TabsContent value="roto" className="space-y-6">
-         *   ... Roto scoping content ...
-         * </TabsContent>
-         */}
-
-        {/* 
-         * [COMMENTED_OUT] Color Process Tab
-         * This feature is temporarily disabled. To re-enable:
-         * 1. Uncomment the TabsTrigger in the TabsList
-         * 2. Uncomment the TabsContent below
-         * 3. Restore the required imports and state variables
-         *
-         * <TabsTrigger value="grading">Color Process</TabsTrigger>
-         * 
-         * <TabsContent value="grading" className="space-y-6">
-         *   ... Color grading content ...
-         * </TabsContent>
+         * [COMMENTED_OUT] Roto Scoping and Color Process Tabs
+         * These features are temporarily disabled. See git history for implementation.
          */}
 
       </Tabs>

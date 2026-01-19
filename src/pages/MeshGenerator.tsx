@@ -38,7 +38,7 @@ const parseNumber = (value: string, fallback: number) => {
   return Number.isFinite(parsed) ? parsed : fallback;
 };
 
-function MeshGeneratorContent() {
+export function MeshGeneratorContent() {
   const [prompt, setPrompt] = useState('');
   const [negativePrompt, setNegativePrompt] = useState('');
   const [numOutputs, setNumOutputs] = useState(1);

@@ -16,7 +16,7 @@ import { useFileUpload } from '@/hooks/useFileUpload';
 import { useJobStatus } from '@/hooks/useJobStatus';
 import { useTranslation } from 'react-i18next';
 
-function AudioCleanupContent() {
+export function AudioCleanupContent() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const [isProcessing, setIsProcessing] = useState(false);

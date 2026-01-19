@@ -15,7 +15,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { FileUploadZone } from '@/components/FileUploadZone';
 import { MediaPreview } from '@/components/MediaPreview';
-import { AssetLibrary } from '@/components/AssetLibrary';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { AdvancedColorGrading } from '@/components/AdvancedColorGrading';
 import { supabase } from '@/integrations/supabase/client';
@@ -178,11 +177,10 @@ function VFXAnimationContent() {
       </div>
 
       <Tabs defaultValue="roto" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="grid w-full grid-cols-3">
           <TabsTrigger value="roto">Roto Scoping</TabsTrigger>
           <TabsTrigger value="mesh">Mesh Generator</TabsTrigger>
           <TabsTrigger value="grading">Color Process</TabsTrigger>
-          <TabsTrigger value="assets">Asset Library</TabsTrigger>
         </TabsList>
 
         {/* Roto Tab - Enhanced UI */}
@@ -515,12 +513,6 @@ function VFXAnimationContent() {
           </div>
         </TabsContent>
 
-        {/* Asset Library Tab */}
-        <TabsContent value="assets">
-          <AssetLibrary 
-            projectId={projectId}
-          />
-        </TabsContent>
       </Tabs>
     </div>
   );

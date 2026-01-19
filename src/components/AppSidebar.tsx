@@ -42,6 +42,7 @@ const navigationItems = [
   { title: "Motion Generator", url: "/motion-generator", icon: Film, tier: 'studio', studioOnly: true },
   { title: "Storyboard", url: "/storyboard", icon: Layout, tier: 'studio', studioOnly: true },
   { title: "VFX & Animation", url: "/vfx-animation", icon: Plus, tier: 'studio' },
+  { title: "Asset Library", url: "/asset-library", icon: FolderOpen, tier: 'free' },
   { title: "Jobs", url: "/jobs", icon: ListTodo, tier: 'free' },
   { title: "Buy Tokens", url: "/payment", icon: Coins, tier: 'free' },
   { title: "Settings", url: "/settings", icon: Settings, tier: 'free' },

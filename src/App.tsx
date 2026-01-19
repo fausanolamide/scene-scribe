@@ -24,6 +24,7 @@ import Storyboard from "./pages/Storyboard";
 import ScriptBreakdown from "./pages/ScriptBreakdown";
 import Settings from "./pages/Settings";
 import Jobs from "./pages/Jobs";
+import AssetLibrary from "./pages/AssetLibrary";
 import NotFound from "./pages/NotFound";
 import ResetPassword from "./pages/ResetPassword";
 import { AppSidebar } from "@/components/AppSidebar";
@@ -88,6 +89,7 @@ const App = () => (
                   <Route path="/payment" element={<Payment />} />
                   <Route path="/settings" element={<Settings />} />
                   <Route path="/jobs" element={<Jobs />} />
+                  <Route path="/asset-library" element={<AssetLibrary />} />
                   <Route path="/admin" element={<Admin />} />
                   <Route path="*" element={<NotFound />} />
                 </Routes>

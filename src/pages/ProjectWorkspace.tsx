@@ -9,11 +9,9 @@ import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { UsageAnalytics } from '@/components/UsageAnalytics';
 import { ImportAssetDropzone } from '@/components/ImportAssetDropzone';
 import { BreakdownResults } from '@/components/BreakdownResults';
 import { JobPreview } from '@/components/JobPreview';
-import { LanguageToggle } from '@/components/LanguageToggle';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { useTranslation } from 'react-i18next';
 import jsPDF from 'jspdf';
@@ -217,7 +215,6 @@ function ProjectWorkspaceContent() {
                 <p className="text-muted-foreground">{project.description}</p>
               </div>
               <div className="flex gap-2">
-                <LanguageToggle variant="mini" />
                 <Button variant="outline" size="sm" onClick={handleInvite}>
                   <Users className="h-4 w-4 mr-2" />
                   {t('invite')}
@@ -239,7 +236,6 @@ function ProjectWorkspaceContent() {
               <TabsTrigger value="assets">Assets</TabsTrigger>
               <TabsTrigger value="breakdown">Breakdown</TabsTrigger>
               <TabsTrigger value="translate">Translate</TabsTrigger>
-              <TabsTrigger value="analytics">Analytics</TabsTrigger>
             </TabsList>
 
             <TabsContent value="assets" className="flex-1">
@@ -409,9 +405,6 @@ function ProjectWorkspaceContent() {
               </Card>
             </TabsContent>
 
-            <TabsContent value="analytics" className="flex-1">
-              <UsageAnalytics />
-            </TabsContent>
           </Tabs>
         </div>
       </div>

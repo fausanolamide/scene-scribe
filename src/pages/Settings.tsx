@@ -10,7 +10,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Save, TestTube } from 'lucide-react';
+import { Save } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useTranslation } from 'react-i18next';
 
@@ -221,30 +221,7 @@ function SettingsContent() {
                 <Save className="h-4 w-4 mr-2" />
                 Save Settings
               </Button>
-              
-              <Button 
-                variant="outline"
-                onClick={async () => {
-                  try {
-                    const { data, error } = await supabase.functions.invoke('test-keys');
-                    if (error) throw error;
-                    
-                    toast({
-                      title: "API Keys Test",
-                      description: `OpenAI: ${data.results.openai.status}, Replicate: ${data.results.replicate.status}`,
-                    });
-                  } catch (error: any) {
-                    toast({
-                      title: "Test Failed",
-                      description: error.message,
-                      variant: "destructive",
-                    });
-                  }
-                }}
-              >
-                <TestTube className="h-4 w-4 mr-2" />
-                Test API Keys
-              </Button>
+
             </div>
           </div>
         </CardContent>

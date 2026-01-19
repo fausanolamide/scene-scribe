@@ -6,7 +6,6 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Film, Sparkles, CheckCircle2, Building2, Crown } from 'lucide-react';
-import { LanguageToggle } from '@/components/LanguageToggle';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
@@ -105,9 +104,7 @@ export default function StudioWaitlist() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <div className="w-full max-w-md">
-        <div className="flex justify-end mb-2">
-          <LanguageToggle variant="mini" />
-        </div>
+
         
         <div className="text-center mb-8">
           <div className="flex items-center justify-center mb-4">

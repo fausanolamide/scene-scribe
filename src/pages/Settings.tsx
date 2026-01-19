@@ -13,7 +13,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Save, TestTube } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useTranslation } from 'react-i18next';
-import { LanguageToggle } from '@/components/LanguageToggle';
 
 function SettingsContent() {
   const { user } = useAuth();
@@ -174,7 +173,6 @@ function SettingsContent() {
                       <SelectItem value="de">{t('german')}</SelectItem>
                     </SelectContent>
                   </Select>
-                  <LanguageToggle variant="mini" />
                 </div>
               </div>
             </div>

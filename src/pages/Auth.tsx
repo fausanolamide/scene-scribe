@@ -9,7 +9,6 @@ import { Separator } from '@/components/ui/separator';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { useAuth } from '@/hooks/useAuth';
 import { Film, ArrowLeft } from 'lucide-react';
-import { LanguageToggle } from '@/components/LanguageToggle';
 import { useTranslation } from 'react-i18next';
 
 // Google Icon Component
@@ -98,7 +97,6 @@ export default function Auth() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <div className="w-full max-w-md">
-        <div className="flex justify-end mb-2"><LanguageToggle variant="mini" /></div>
         <div className="text-center mb-8">
           <div className="flex items-center justify-center mb-4">
             <Film className="h-10 w-10 text-primary mr-2" />

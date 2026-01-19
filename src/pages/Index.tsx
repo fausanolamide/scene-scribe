@@ -3,7 +3,6 @@ import { Button } from '@/components/ui/button';
 import { Film, Zap, Users, FileText, BarChart3, Rocket, Sparkles, Calendar, DollarSign, MessageSquare, Languages, Box, Globe2, FileDown, Layers } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslation } from 'react-i18next';
-import { LanguageToggle } from '@/components/LanguageToggle';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { motion } from 'framer-motion';
 import {
@@ -38,7 +37,6 @@ const Index = () => {
           <Button variant="outline" asChild>
             <a href="/auth">{t('sign_in')}</a>
           </Button>
-          <LanguageToggle variant="mini" />
         </div>
       </div>
       

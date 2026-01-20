@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Send, Bot, User, Loader2 } from 'lucide-react';
+import { Send, Bot, User, Loader2, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useNavigate } from 'react-router-dom';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -37,6 +38,7 @@ const quickPrompts = [
 export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProps) {
   const { user } = useAuth();
   const { toast } = useToast();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [message, setMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -137,6 +139,26 @@ export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProp
         description: error.message,
         variant: "destructive",
       });
+    },
+  });
+
+  // Clear chat history mutation
+  const clearHistoryMutation = useMutation({
+    mutationFn: async () => {
+      if (!inProjectContext) return;
+      const { error } = await supabase
+        .from('chat_messages')
+        .delete()
+        .eq('project_id', selectedProjectId);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      setLocalMessages([]);
+      queryClient.invalidateQueries({ queryKey: ['chat-messages', selectedProjectId] });
+      toast({ title: "Chat history cleared" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
     },
   });
 
@@ -278,18 +300,28 @@ export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProp
             <span>
               Context: {selectedProject.current?.name || 'Project'} — all prompts and saves stay in this project.
             </span>
+          <div className="flex items-center gap-2">
             <Button
               variant="ghost"
               size="sm"
               className="h-8"
-              onClick={() => {
-                if (selectedProjectId) {
-                  window.open(`/project/${selectedProjectId}`, '_blank');
-                }
-              }}
+              onClick={() => navigate('/asset-library')}
             >
-              View project assets
+              View Assets
             </Button>
+            {messages.length > 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 text-destructive hover:text-destructive"
+                onClick={() => clearHistoryMutation.mutate()}
+                disabled={clearHistoryMutation.isPending}
+              >
+                <Trash2 className="h-4 w-4 mr-1" />
+                Clear History
+              </Button>
+            )}
+          </div>
           </div>
         ) : (
           <p className="text-sm text-destructive pt-1">

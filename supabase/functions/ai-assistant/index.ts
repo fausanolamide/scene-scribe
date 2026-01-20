@@ -70,6 +70,16 @@ serve(async (req) => {
         } else {
           project.breakdowns = [];
         }
+
+        // Fetch recent chat history for memory/continuity
+        const { data: chatHistory } = await supabase
+          .from('chat_messages')
+          .select('message, is_ai_response, created_at')
+          .eq('project_id', projectId)
+          .order('created_at', { ascending: false })
+          .limit(10); // Last 10 messages for context
+
+        project.chatHistory = (chatHistory || []).reverse(); // Oldest first
       }
     }
 
@@ -109,6 +119,16 @@ Description: ${project.description || 'No description provided'}
       project.breakdowns.forEach((breakdown: any) => {
         context += `- ${breakdown.type}: ${JSON.stringify(breakdown.content, null, 2)}\n`;
       });
+    }
+
+    // Include chat history for memory
+    if (project?.chatHistory && project.chatHistory.length > 0) {
+      context += `\nRECENT CONVERSATION HISTORY:\n`;
+      project.chatHistory.forEach((msg: any) => {
+        const role = msg.is_ai_response ? 'Assistant' : 'User';
+        context += `${role}: ${msg.message}\n`;
+      });
+      context += `\n(Use this history to maintain context and remember what was discussed)\n`;
     }
 
     context += `\nUSER QUESTION: ${message}

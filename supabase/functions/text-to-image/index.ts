@@ -4,6 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
 type PredictionStatus = "starting" | "processing" | "succeeded" | "failed" | "canceled";
@@ -11,43 +12,28 @@ type PredictionStatus = "starting" | "processing" | "succeeded" | "failed" | "ca
 const replicateHeaders = (token: string) => ({
   "Authorization": `Token ${token}`,
   "Content-Type": "application/json",
+  "Prefer": "wait",
 });
 
-async function getFluxProVersion(token: string): Promise<string> {
-  const configured = Deno.env.get("REPLICATE_FLUX_PRO_1_1_VERSION")?.trim();
-  if (configured) return configured;
-
-  const res = await fetch("https://api.replicate.com/v1/models/black-forest-labs/flux-1.1-pro", {
-    headers: replicateHeaders(token),
-  });
-
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(
-      `Failed to fetch model version from Replicate (${res.status}): ${text || res.statusText}`,
-    );
-  }
-
-  const data = await res.json();
-  const versionId = data?.latest_version?.id;
-  if (!versionId) {
-    throw new Error(
-      "Replicate model metadata did not include latest_version.id; set REPLICATE_FLUX_PRO_1_1_VERSION",
-    );
-  }
-
-  return String(versionId);
-}
+/**
+ * Text-to-Image Edge Function using ByteDance Seedream 4.0
+ * 
+ * Seedream 4.0 features:
+ * - Unified text-to-image generation and editing
+ * - High-resolution outputs up to 4K
+ * - Multi-reference and batch workflows
+ * - Natural-language prompt editing
+ */
 
 async function replicateCreatePrediction(
   token: string,
-  version: string,
   input: Record<string, unknown>,
 ) {
-  const res = await fetch("https://api.replicate.com/v1/predictions", {
+  // Use the official model endpoint for bytedance/seedream-4
+  const res = await fetch("https://api.replicate.com/v1/models/bytedance/seedream-4/predictions", {
     method: "POST",
     headers: replicateHeaders(token),
-    body: JSON.stringify({ version, input }),
+    body: JSON.stringify({ input }),
   });
 
   if (!res.ok) {
@@ -96,7 +82,7 @@ serve(async (req) => {
     if (!authHeader) {
       return new Response(JSON.stringify({ error: "No authorization header" }), {
         status: 401,
-        headers: corsHeaders,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
@@ -107,7 +93,7 @@ serve(async (req) => {
     if (userError || !user) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
-        headers: corsHeaders,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
@@ -115,74 +101,128 @@ serve(async (req) => {
     const {
       prediction_id,
       prompt,
-      negative_prompt,
+      image_input,
+      size,
+      aspect_ratio,
       width,
       height,
-      num_outputs,
-      guidance,
-      safety_tolerance,
-      output_format,
-      output_quality,
-      seed,
+      sequential_image_generation,
+      max_images,
+      enhance_prompt,
     } = body || {};
 
-    if (!prediction_id && (typeof prompt !== "string" || prompt.trim().length === 0)) {
+    // Poll for existing prediction
+    if (prediction_id) {
+      const prediction = await replicateGetPrediction(replicateToken, prediction_id);
+      const predictionStatus = String(prediction?.status || "processing") as PredictionStatus;
+      const output = prediction?.output;
+      const imageUrls = Array.isArray(output) ? output : [];
+
+      if (predictionStatus === "starting" || predictionStatus === "processing") {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            status: predictionStatus,
+            prediction_id: prediction.id,
+            message: "Generation in progress",
+          }),
+          { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 },
+        );
+      }
+
+      if (predictionStatus !== "succeeded") {
+        const err = prediction?.error ? String(prediction.error) : `Prediction ${predictionStatus}`;
+        return new Response(
+          JSON.stringify({ error: err, status: predictionStatus }),
+          { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 500 },
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          status: predictionStatus,
+          prediction_id: prediction.id,
+          outputs: output,
+          image_urls: imageUrls,
+        }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 },
+      );
+    }
+
+    // Create new prediction
+    if (typeof prompt !== "string" || prompt.trim().length === 0) {
       return new Response(JSON.stringify({ error: "prompt is required" }), {
         status: 400,
-        headers: corsHeaders,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const fluxVersion = await getFluxProVersion(replicateToken);
+    // Build Seedream 4.0 input
+    const input: Record<string, unknown> = {
+      prompt: prompt.trim(),
+    };
 
-    let prediction: any;
-    if (prediction_id) {
-      prediction = await replicateGetPrediction(replicateToken, prediction_id);
+    // Image input for image-to-image generation
+    if (Array.isArray(image_input) && image_input.length > 0) {
+      input.image_input = image_input.slice(0, 10); // Max 10 images
+    }
+
+    // Resolution: 1K, 2K, 4K, or custom
+    if (size && typeof size === "string") {
+      input.size = size;
     } else {
-      const input: Record<string, unknown> = {
-        prompt: prompt.trim(),
-      };
+      input.size = "1K"; // Default to 1K for faster generation
+    }
 
-      if (typeof negative_prompt === "string" && negative_prompt.trim()) {
-        input.negative_prompt = negative_prompt.trim();
-      }
+    // Aspect ratio (only used when size is not 'custom')
+    if (aspect_ratio && typeof aspect_ratio === "string") {
+      input.aspect_ratio = aspect_ratio;
+    } else {
+      input.aspect_ratio = "1:1"; // Default square
+    }
 
+    // Custom dimensions (only used when size='custom')
+    if (size === "custom") {
       const parsedWidth = Number(width);
       const parsedHeight = Number(height);
-      if (Number.isFinite(parsedWidth)) input.width = parsedWidth;
-      if (Number.isFinite(parsedHeight)) input.height = parsedHeight;
-
-      const outputs = Number(num_outputs);
-      if (Number.isFinite(outputs)) {
-        input.num_outputs = Math.min(Math.max(Math.floor(outputs), 1), 4);
+      if (Number.isFinite(parsedWidth) && parsedWidth >= 1024 && parsedWidth <= 4096) {
+        input.width = parsedWidth;
       }
-
-      const guidanceValue = Number(guidance);
-      if (Number.isFinite(guidanceValue)) input.guidance = guidanceValue;
-
-      const safetyValue = Number(safety_tolerance);
-      if (Number.isFinite(safetyValue)) input.safety_tolerance = safetyValue;
-
-      if (typeof output_format === "string" && output_format.trim()) {
-        input.output_format = output_format;
+      if (Number.isFinite(parsedHeight) && parsedHeight >= 1024 && parsedHeight <= 4096) {
+        input.height = parsedHeight;
       }
-
-      const qualityValue = Number(output_quality);
-      if (Number.isFinite(qualityValue)) input.output_quality = qualityValue;
-
-      const seedValue = Number(seed);
-      if (Number.isFinite(seedValue)) input.seed = seedValue;
-
-      prediction = await replicateCreatePrediction(replicateToken, fluxVersion, input);
     }
+
+    // Sequential image generation mode
+    if (sequential_image_generation && typeof sequential_image_generation === "string") {
+      input.sequential_image_generation = sequential_image_generation;
+    } else {
+      input.sequential_image_generation = "disabled"; // Generate single image by default
+    }
+
+    // Max images when sequential_image_generation='auto'
+    if (sequential_image_generation === "auto") {
+      const maxImagesValue = Number(max_images);
+      if (Number.isFinite(maxImagesValue) && maxImagesValue >= 1 && maxImagesValue <= 15) {
+        input.max_images = maxImagesValue;
+      } else {
+        input.max_images = 1;
+      }
+    }
+
+    // Prompt enhancement
+    if (typeof enhance_prompt === "boolean") {
+      input.enhance_prompt = enhance_prompt;
+    }
+
+    console.log("Creating Seedream 4.0 prediction with input:", JSON.stringify(input));
+
+    const prediction = await replicateCreatePrediction(replicateToken, input);
 
     const predictionStatus = String(prediction?.status || "processing") as PredictionStatus;
     const output = prediction?.output;
-    const imageUrls = Array.isArray(output)
-      ? output
-      : typeof output === "string"
-        ? [output]
-        : [];
+    const imageUrls = Array.isArray(output) ? output : [];
 
     if (predictionStatus === "starting" || predictionStatus === "processing") {
       return new Response(
@@ -222,4 +262,3 @@ serve(async (req) => {
     );
   }
 });
-

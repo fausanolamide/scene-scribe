@@ -8,19 +8,14 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { Switch } from '@/components/ui/switch';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { toast } from 'sonner';
-import { Wand2, Loader2, Image as ImageIcon, Download, RefreshCw } from 'lucide-react';
+import { Wand2, Loader2, Image as ImageIcon, Download, RefreshCw, Sparkles } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
-
-const MIN_DIMENSION = 512;
-const MAX_DIMENSION = 1344;
-const DEFAULT_WIDTH = 1024;
-const DEFAULT_HEIGHT = 1024;
-const MAX_OUTPUTS = 4;
 
 interface PredictionResponse {
   success?: boolean;
@@ -32,21 +27,13 @@ interface PredictionResponse {
   message?: string;
 }
 
-const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
-const parseNumber = (value: string, fallback: number) => {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
-};
-
 export function MeshGeneratorContent() {
   const [prompt, setPrompt] = useState('');
-  const [negativePrompt, setNegativePrompt] = useState('');
-  const [numOutputs, setNumOutputs] = useState(1);
-  const [width, setWidth] = useState(DEFAULT_WIDTH);
-  const [height, setHeight] = useState(DEFAULT_HEIGHT);
-  const [guidance, setGuidance] = useState(3.5);
-  const [safetyTolerance, setSafetyTolerance] = useState(2);
-  const [seed, setSeed] = useState('');
+  const [size, setSize] = useState('1K');
+  const [aspectRatio, setAspectRatio] = useState('1:1');
+  const [enhancePrompt, setEnhancePrompt] = useState(false);
+  const [sequentialMode, setSequentialMode] = useState('disabled');
+  const [maxImages, setMaxImages] = useState(1);
   const [generatedImages, setGeneratedImages] = useState<string[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [currentPredictionId, setCurrentPredictionId] = useState<string | null>(null);
@@ -55,13 +42,30 @@ export function MeshGeneratorContent() {
   const samplePrompts = [
     'Cinematic portrait of a futuristic explorer in neon rain, 85mm lens, shallow depth of field',
     'Wide shot of a medieval village at dawn, soft mist, golden hour lighting',
-    'Product render of a smartwatch on granite, studio lighting, 8k, octane render',
+    'A professional product photo of a smartwatch on granite, studio lighting, 8k',
     'Cozy interior with plants, natural light, hygge aesthetic, ultra-detailed',
+    'An educational illustration showing the water cycle with labeled arrows and annotations',
+    'A cyberpunk cityscape at night with flying cars and neon billboards',
+  ];
+
+  const aspectRatios = [
+    { value: '1:1', label: '1:1 (Square)' },
+    { value: '16:9', label: '16:9 (Landscape)' },
+    { value: '9:16', label: '9:16 (Portrait)' },
+    { value: '4:3', label: '4:3 (Classic)' },
+    { value: '3:4', label: '3:4 (Portrait)' },
+    { value: '21:9', label: '21:9 (Ultrawide)' },
+  ];
+
+  const sizes = [
+    { value: '1K', label: '1K (1024px) - Fast' },
+    { value: '2K', label: '2K (2048px) - Balanced' },
+    { value: '4K', label: '4K (4096px) - High Quality' },
   ];
 
   const pollPrediction = useCallback(async (predictionId: string): Promise<PredictionResponse> => {
     const start = Date.now();
-    const timeoutMs = 4 * 60 * 1000;
+    const timeoutMs = 5 * 60 * 1000; // 5 minutes for higher resolution
 
     while (Date.now() - start < timeoutMs) {
       const { data, error } = await supabase.functions.invoke<PredictionResponse>('text-to-image', {
@@ -81,7 +85,7 @@ export function MeshGeneratorContent() {
         throw new Error(data.error || 'Generation failed');
       }
 
-      await new Promise((r) => setTimeout(r, 2500));
+      await new Promise((r) => setTimeout(r, 3000));
     }
 
     throw new Error('Generation timed out. Please try again.');
@@ -97,20 +101,17 @@ export function MeshGeneratorContent() {
     setStatusMessage('');
     setGeneratedImages([]);
 
-    toast.loading('Generating with FLUX 1.1 Pro...', { id: 'flux-generate' });
+    toast.loading('Generating with Seedream 4.0...', { id: 'seedream-generate' });
 
     try {
       const { data, error } = await supabase.functions.invoke<PredictionResponse>('text-to-image', {
         body: {
           prompt: prompt.trim(),
-          negative_prompt: negativePrompt.trim() || undefined,
-          width: clamp(width, MIN_DIMENSION, MAX_DIMENSION),
-          height: clamp(height, MIN_DIMENSION, MAX_DIMENSION),
-          num_outputs: clamp(Math.round(numOutputs), 1, MAX_OUTPUTS),
-          guidance,
-          safety_tolerance: safetyTolerance,
-          seed: seed.trim() ? Number(seed) : undefined,
-          output_format: 'png',
+          size,
+          aspect_ratio: aspectRatio,
+          enhance_prompt: enhancePrompt,
+          sequential_image_generation: sequentialMode,
+          max_images: sequentialMode === 'auto' ? maxImages : 1,
         },
       });
 
@@ -134,11 +135,11 @@ export function MeshGeneratorContent() {
       }
 
       setGeneratedImages(images);
-      setStatusMessage('Generated with FLUX.1.1 Pro via Replicate');
-      toast.success('Images ready!', { id: 'flux-generate' });
+      setStatusMessage('Generated with Seedream 4.0 by ByteDance');
+      toast.success('Images ready!', { id: 'seedream-generate' });
     } catch (err: any) {
       console.error('Image generation error:', err);
-      toast.error(err?.message || 'Failed to generate images', { id: 'flux-generate' });
+      toast.error(err?.message || 'Failed to generate images', { id: 'seedream-generate' });
     } finally {
       setIsGenerating(false);
     }
@@ -167,14 +168,14 @@ export function MeshGeneratorContent() {
               <Wand2 className="h-8 w-8 sm:h-10 sm:w-10 text-[#00ff99]" />
               AI Image Generator
             </h1>
-            <p className="text-gray-400">Text-to-image powered by FLUX 1.1 Pro on Replicate</p>
+            <p className="text-gray-400">Text-to-image powered by Seedream 4.0 on Replicate</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:gap-4">
             <Badge className="bg-[#00ff99]/20 text-[#00ff99] border-[#00ff99]/50 px-4 py-2">
-              FLUX 1.1 Pro
+              Seedream 4.0
             </Badge>
             <Badge className="bg-purple-500/20 text-purple-400 border-purple-500/50 px-4 py-2">
-              Text to Image
+              Up to 4K
             </Badge>
           </div>
         </div>
@@ -209,91 +210,73 @@ export function MeshGeneratorContent() {
                 ))}
               </div>
 
+              {/* Size Selection */}
               <div className="space-y-2">
-                <Label className="text-sm text-gray-300">Negative prompt (optional)</Label>
-                <Textarea
-                  placeholder="Things to avoid: low quality, blurry, distorted"
-                  value={negativePrompt}
-                  onChange={(e) => setNegativePrompt(e.target.value)}
-                  rows={3}
-                  className="bg-black/30 border-[#00ff99]/20 text-white"
+                <Label className="text-sm text-gray-300">Resolution</Label>
+                <Select value={size} onValueChange={setSize}>
+                  <SelectTrigger className="bg-black/30 border-[#00ff99]/20 text-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {sizes.map((s) => (
+                      <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Aspect Ratio */}
+              <div className="space-y-2">
+                <Label className="text-sm text-gray-300">Aspect Ratio</Label>
+                <Select value={aspectRatio} onValueChange={setAspectRatio}>
+                  <SelectTrigger className="bg-black/30 border-[#00ff99]/20 text-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {aspectRatios.map((ar) => (
+                      <SelectItem key={ar.value} value={ar.value}>{ar.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Enhance Prompt */}
+              <div className="flex items-center justify-between p-3 bg-black/20 rounded-lg">
+                <div>
+                  <Label className="text-sm text-white">Enhance Prompt</Label>
+                  <p className="text-xs text-gray-500">AI improves your prompt for better results (slower)</p>
+                </div>
+                <Switch
+                  checked={enhancePrompt}
+                  onCheckedChange={setEnhancePrompt}
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <Label className="text-sm text-gray-300">Width (px)</Label>
-                  <Input
-                    type="number"
-                    min={MIN_DIMENSION}
-                    max={MAX_DIMENSION}
-                    value={width}
-                    onChange={(e) => setWidth(clamp(parseNumber(e.target.value, DEFAULT_WIDTH), MIN_DIMENSION, MAX_DIMENSION))}
-                    className="bg-black/30 border-[#00ff99]/20 text-white"
-                  />
-                  <p className="text-xs text-gray-500">{MIN_DIMENSION}-{MAX_DIMENSION}</p>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-sm text-gray-300">Height (px)</Label>
-                  <Input
-                    type="number"
-                    min={MIN_DIMENSION}
-                    max={MAX_DIMENSION}
-                    value={height}
-                    onChange={(e) => setHeight(clamp(parseNumber(e.target.value, DEFAULT_HEIGHT), MIN_DIMENSION, MAX_DIMENSION))}
-                    className="bg-black/30 border-[#00ff99]/20 text-white"
-                  />
-                  <p className="text-xs text-gray-500">{MIN_DIMENSION}-{MAX_DIMENSION}</p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="space-y-1">
-                  <Label className="text-sm text-gray-300">Outputs</Label>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={MAX_OUTPUTS}
-                    value={numOutputs}
-                    onChange={(e) => setNumOutputs(clamp(parseNumber(e.target.value, 1), 1, MAX_OUTPUTS))}
-                    className="bg-black/30 border-[#00ff99]/20 text-white"
-                  />
-                  <p className="text-xs text-gray-500">Up to {MAX_OUTPUTS} images</p>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-sm text-gray-300">Guidance</Label>
-                  <Input
-                    type="number"
-                    step={0.1}
-                    value={guidance}
-                    onChange={(e) => setGuidance(parseNumber(e.target.value, 3.5))}
-                    className="bg-black/30 border-[#00ff99]/20 text-white"
-                  />
-                  <p className="text-xs text-gray-500">Higher = stronger prompt adherence</p>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-sm text-gray-300">Safety tolerance</Label>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={5}
-                    value={safetyTolerance}
-                    onChange={(e) => setSafetyTolerance(clamp(parseNumber(e.target.value, 2), 1, 5))}
-                    className="bg-black/30 border-[#00ff99]/20 text-white"
-                  />
-                  <p className="text-xs text-gray-500">1 = strict, 5 = lenient</p>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <Label className="text-sm text-gray-300">Seed (optional)</Label>
-                <Input
-                  type="number"
-                  placeholder="Random if empty"
-                  value={seed}
-                  onChange={(e) => setSeed(e.target.value)}
-                  className="bg-black/30 border-[#00ff99]/20 text-white"
-                />
+              {/* Sequential Mode */}
+              <div className="space-y-2">
+                <Label className="text-sm text-gray-300">Generation Mode</Label>
+                <Select value={sequentialMode} onValueChange={setSequentialMode}>
+                  <SelectTrigger className="bg-black/30 border-[#00ff99]/20 text-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="disabled">Single Image</SelectItem>
+                    <SelectItem value="auto">Multiple Images (Auto)</SelectItem>
+                  </SelectContent>
+                </Select>
+                {sequentialMode === 'auto' && (
+                  <div className="space-y-1">
+                    <Label className="text-xs text-gray-400">Max Images: {maxImages}</Label>
+                    <input
+                      type="range"
+                      min="1"
+                      max="15"
+                      value={maxImages}
+                      onChange={(e) => setMaxImages(Number(e.target.value))}
+                      className="w-full"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-col sm:flex-row gap-3">
@@ -309,7 +292,7 @@ export function MeshGeneratorContent() {
                     </>
                   ) : (
                     <>
-                      <Wand2 className="h-5 w-5 mr-2" />
+                      <Sparkles className="h-5 w-5 mr-2" />
                       Generate
                     </>
                   )}
@@ -338,15 +321,15 @@ export function MeshGeneratorContent() {
                   </Badge>
                 )}
               </CardTitle>
-              <CardDescription>Generated images from FLUX 1.1 Pro</CardDescription>
+              <CardDescription>Generated images from Seedream 4.0</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {isGenerating && (
                 <div className="flex items-center gap-3 text-gray-300 bg-black/30 border border-[#00ff99]/20 rounded-lg p-3">
                   <Loader2 className="h-5 w-5 animate-spin text-[#00ff99]" />
                   <div>
-                    <p className="text-sm font-medium">Hang tight, creating your images...</p>
-                    <p className="text-xs text-gray-500">This usually takes 10-30 seconds</p>
+                    <p className="text-sm font-medium">Creating your images...</p>
+                    <p className="text-xs text-gray-500">This may take 15-60 seconds depending on resolution</p>
                   </div>
                 </div>
               )}

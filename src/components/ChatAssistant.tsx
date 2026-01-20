@@ -44,7 +44,12 @@ export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProp
   const [isLoading, setIsLoading] = useState(false);
   const [localMessages, setLocalMessages] = useState<ChatMessage[]>([]);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
-  const [selectedProjectId, setSelectedProjectId] = useState(initialProjectId || '');
+  
+  // Initialize from prop, then localStorage, then empty
+  const [selectedProjectId, setSelectedProjectId] = useState(() => {
+    if (initialProjectId) return initialProjectId;
+    return localStorage.getItem('chat-assistant-project-id') || '';
+  });
 
   const isValidUUID = (id?: string) =>
     !!id && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id);
@@ -66,10 +71,25 @@ export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProp
     enabled: !!user,
   });
 
-  // Auto-select first project if none chosen
+  // Persist selected project to localStorage
+  useEffect(() => {
+    if (selectedProjectId) {
+      localStorage.setItem('chat-assistant-project-id', selectedProjectId);
+    }
+  }, [selectedProjectId]);
+
+  // Auto-select first project only if none saved and none provided
   useEffect(() => {
     if (!selectedProjectId && projects.length > 0) {
-      setSelectedProjectId(projects[0].id);
+      // Check if saved project still exists
+      const savedId = localStorage.getItem('chat-assistant-project-id');
+      const savedExists = savedId && projects.some(p => p.id === savedId);
+      
+      if (savedExists) {
+        setSelectedProjectId(savedId!);
+      } else {
+        setSelectedProjectId(projects[0].id);
+      }
     }
   }, [projects, selectedProjectId]);
 
@@ -80,10 +100,8 @@ export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProp
 
   // Reset local messages when switching context
   useEffect(() => {
-    if (!inProjectContext) {
-      setLocalMessages([]);
-    }
-  }, [selectedProjectId, inProjectContext]);
+    setLocalMessages([]);
+  }, [selectedProjectId]);
 
   // Fetch chat messages only in project context
   const { data: dbMessages = [] } = useQuery({

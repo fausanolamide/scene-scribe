@@ -46,8 +46,11 @@ serve(async (req) => {
     }
 
     const body = await req.json()
-    const { audioUrl, file_path, projectId, preset } = body
+    const { audioUrl, file_path, projectId, model } = body
     const resolvedAudioUrl = audioUrl || file_path
+    // Valid models for playmore/speech-enhancer
+    const validModels = ['mossformer2_se_48k', 'resemble_denoiser']
+    const selectedModel = validModels.includes(model) ? model : 'mossformer2_se_48k'
 
     console.log('Step 1: Received request with audioUrl:', resolvedAudioUrl ? resolvedAudioUrl.substring(0, 50) + '...' : 'MISSING')
 
@@ -115,7 +118,7 @@ serve(async (req) => {
         project_id: projectId || null,
         type: 'audio-clean',
         status: 'queued',
-        input_data: { file_url: resolvedAudioUrl, preset: preset || null }
+        input_data: { file_url: resolvedAudioUrl, model: selectedModel }
       })
       .select()
       .single()
@@ -154,7 +157,7 @@ serve(async (req) => {
         version: "de680605b626691a987a46d3c6b672cb411b9e9cca026cfcb946607165391087",
         input: {
           audio: resolvedAudioUrl,
-          model: "mossformer2_se_48k"
+          model: selectedModel
         },
         webhook: webhookUrl,
         webhook_events_filter: ["completed"]
@@ -177,7 +180,7 @@ serve(async (req) => {
       status: 'running',
       input_data: {
         file_url: resolvedAudioUrl,
-        preset: preset || null,
+        model: selectedModel,
         replicate_prediction_id: predictionId || null,
         replicate_model: 'playmore/speech-enhancer'
       },

@@ -3,12 +3,11 @@ import { Upload, Mic, Settings, Play, Pause, AudioLines, RefreshCw, Loader2, Dow
 import { useAuth } from '@/hooks/useAuth';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Slider } from '@/components/ui/slider';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -16,22 +15,30 @@ import { useFileUpload } from '@/hooks/useFileUpload';
 import { useJobStatus } from '@/hooks/useJobStatus';
 import { useTranslation } from 'react-i18next';
 
+// Available AI models for speech enhancement
+const MODELS = [
+  { 
+    value: 'mossformer2_se_48k', 
+    label: 'MossFormer2 (48kHz)', 
+    description: 'Best for speech enhancement at high quality (recommended)'
+  },
+  { 
+    value: 'resemble_denoiser', 
+    label: 'Resemble Denoiser', 
+    description: 'Alternative denoiser, good for general audio cleanup'
+  },
+];
+
 export function AudioCleanupContent() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const [isProcessing, setIsProcessing] = useState(false);
-  const [noiseReduction, setNoiseReduction] = useState([70]);
-  const [voiceEnhancement, setVoiceEnhancement] = useState([80]);
+  const [selectedModel, setSelectedModel] = useState('mossformer2_se_48k');
   const [isRecording, setIsRecording] = useState(false);
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [recordedPreviewUrl, setRecordedPreviewUrl] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [sampleRate, setSampleRate] = useState(48000);
-  const [bitDepth, setBitDepth] = useState(24);
-  const [outputFormat, setOutputFormat] = useState('wav');
-  const [processingMode, setProcessingMode] = useState('standard');
   const [currentJobId, setCurrentJobId] = useState<string | null>(() => {
-    // Restore job ID from localStorage on mount
     return localStorage.getItem('audio-cleanup-job-id');
   });
   
@@ -43,7 +50,6 @@ export function AudioCleanupContent() {
   const { uploadFile } = useFileUpload();
   const { job: currentJob, isPolling } = useJobStatus(currentJobId);
 
-  // Persist job ID to localStorage whenever it changes
   useEffect(() => {
     if (currentJobId) {
       localStorage.setItem('audio-cleanup-job-id', currentJobId);
@@ -70,19 +76,11 @@ export function AudioCleanupContent() {
         toast.error('Please select an audio or video file');
       }
     }
-
-    // Allow selecting the same file again
     event.target.value = '';
   };
 
   const pickSupportedRecorderMimeType = () => {
-    const candidates = [
-      'audio/webm;codecs=opus',
-      'audio/ogg;codecs=opus',
-      'audio/webm',
-      'audio/ogg',
-    ];
-
+    const candidates = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/ogg'];
     for (const t of candidates) {
       if (typeof MediaRecorder !== 'undefined' && (MediaRecorder as any).isTypeSupported?.(t)) {
         return t;
@@ -96,27 +94,20 @@ export function AudioCleanupContent() {
       if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error('Microphone recording is not supported in this browser');
       }
-
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mimeType = pickSupportedRecorderMimeType();
       const mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       const chunks: BlobPart[] = [];
 
-      mediaRecorder.ondataavailable = (event) => {
-        chunks.push(event.data);
-      };
-
+      mediaRecorder.ondataavailable = (event) => chunks.push(event.data);
       mediaRecorder.onstop = () => {
-        const actualType = mimeType || chunks[0]?.type || 'audio/webm';
+        const actualType = mimeType || 'audio/webm';
         const ext = actualType.includes('ogg') ? 'ogg' : 'webm';
         const blob = new Blob(chunks, { type: actualType });
         const file = new File([blob], `recording-${Date.now()}.${ext}`, { type: actualType });
 
-        if (recordedPreviewUrl) {
-          window.URL.revokeObjectURL(recordedPreviewUrl);
-        }
-        const previewUrl = window.URL.createObjectURL(blob);
-        setRecordedPreviewUrl(previewUrl);
+        if (recordedPreviewUrl) window.URL.revokeObjectURL(recordedPreviewUrl);
+        setRecordedPreviewUrl(window.URL.createObjectURL(blob));
         setAudioFile(file);
         stream.getTracks().forEach(track => track.stop());
       };
@@ -126,7 +117,6 @@ export function AudioCleanupContent() {
       setIsRecording(true);
       toast.success('Recording started');
     } catch (error) {
-      console.error('Recording error:', error);
       const message = error instanceof Error ? error.message : 'Failed to start recording';
       toast.error(message);
     }
@@ -141,17 +131,11 @@ export function AudioCleanupContent() {
   };
 
   const deleteRecording = (opts?: { silent?: boolean }) => {
-    if (recordedAudioRef.current) {
-      recordedAudioRef.current.pause();
-    }
-    if (recordedPreviewUrl) {
-      window.URL.revokeObjectURL(recordedPreviewUrl);
-    }
+    if (recordedAudioRef.current) recordedAudioRef.current.pause();
+    if (recordedPreviewUrl) window.URL.revokeObjectURL(recordedPreviewUrl);
     setRecordedPreviewUrl(null);
     setAudioFile(null);
-    if (!opts?.silent) {
-      toast.success('Recording deleted');
-    }
+    if (!opts?.silent) toast.success('Recording deleted');
   };
 
   const retakeRecording = async () => {
@@ -167,37 +151,17 @@ export function AudioCleanupContent() {
 
     setIsProcessing(true);
     try {
-      // Upload audio file to storage
       const audioUrl = await uploadFile(audioFile, 'audio-uploads');
-      if (!audioUrl) {
-        throw new Error('Failed to upload audio file');
-      }
+      if (!audioUrl) throw new Error('Failed to upload audio file');
 
-      console.log('Uploaded audio URL:', audioUrl);
-
-      // Call simple-audio-clean function to create job
       const authToken = (await supabase.auth.getSession()).data.session?.access_token;
       const { data, error } = await supabase.functions.invoke('simple-audio-clean', {
-        body: {
-          audioUrl: audioUrl,
-          projectId: null,
-          preset: processingMode
-        },
+        body: { audioUrl, projectId: null, model: selectedModel },
         headers: { Authorization: `Bearer ${authToken}` }
       });
 
-      console.log('Edge function response:', { data, error });
-
-      if (error) {
-        // Try to extract more details from the error
-        const errorDetails = error.context?.body || error.message || JSON.stringify(error);
-        console.error('Edge function error details:', errorDetails);
-        throw new Error(typeof errorDetails === 'string' ? errorDetails : JSON.stringify(errorDetails));
-      }
-
-      if (data?.error) {
-        throw new Error(data.error);
-      }
+      if (error) throw new Error(error.message || JSON.stringify(error));
+      if (data?.error) throw new Error(data.error);
 
       if (data?.job_id) {
         setCurrentJobId(data.job_id);
@@ -205,9 +169,7 @@ export function AudioCleanupContent() {
       } else {
         toast.error('Failed to create job');
       }
-
     } catch (error: any) {
-      console.error('Audio processing error:', error);
       toast.error(`Processing failed: ${error.message}`);
     } finally {
       setIsProcessing(false);
@@ -216,11 +178,8 @@ export function AudioCleanupContent() {
 
   const togglePlayback = () => {
     if (audioRef.current) {
-      if (isPlaying) {
-        audioRef.current.pause();
-      } else {
-        audioRef.current.play();
-      }
+      if (isPlaying) audioRef.current.pause();
+      else audioRef.current.play();
       setIsPlaying(!isPlaying);
     }
   };
@@ -229,21 +188,17 @@ export function AudioCleanupContent() {
     try {
       const response = await fetch(url);
       if (!response.ok) throw new Error('Failed to fetch audio');
-      
       const blob = await response.blob();
       const blobUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = blobUrl;
-      link.download = `cleaned-audio-${Date.now()}.${outputFormat}`;
+      link.download = `cleaned-audio-${Date.now()}.wav`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(blobUrl);
       toast.success('Download completed');
     } catch (error) {
-      console.error('Download error:', error);
-      toast.error('Download failed - trying direct link');
-      // Fallback to direct link
       window.open(url, '_blank');
     }
   };
@@ -262,10 +217,9 @@ export function AudioCleanupContent() {
         {/* Main Processing Panel */}
         <div className="lg:col-span-2 space-y-6">
           <Tabs defaultValue="upload" className="w-full">
-            <TabsList className="grid w-full grid-cols-3">
+            <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="upload">Upload Audio</TabsTrigger>
               <TabsTrigger value="record">Record Live</TabsTrigger>
-              <TabsTrigger value="settings">Settings</TabsTrigger>
             </TabsList>
 
             <TabsContent value="upload" className="space-y-4">
@@ -358,92 +312,14 @@ export function AudioCleanupContent() {
                         <Badge variant="secondary">Ready</Badge>
                       </div>
 
-                      <audio
-                        ref={recordedAudioRef}
-                        src={recordedPreviewUrl}
-                        className="w-full"
-                        controls
-                      />
+                      <audio ref={recordedAudioRef} src={recordedPreviewUrl} className="w-full" controls />
 
                       <div className="flex items-center gap-2">
-                        <Button onClick={deleteRecording} variant="outline" size="sm">
-                          Delete
-                        </Button>
-                        <Button onClick={retakeRecording} variant="default" size="sm">
-                          Retake
-                        </Button>
+                        <Button onClick={() => deleteRecording()} variant="outline" size="sm">Delete</Button>
+                        <Button onClick={retakeRecording} variant="default" size="sm">Retake</Button>
                       </div>
                     </div>
                   )}
-                </CardContent>
-              </Card>
-            </TabsContent>
-
-            <TabsContent value="settings" className="space-y-4">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Settings className="h-5 w-5" />
-                    Advanced Settings
-                  </CardTitle>
-                  <CardDescription>
-                    Configure audio processing parameters
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="sampleRate">Sample Rate (Hz)</Label>
-                      <Input
-                        id="sampleRate"
-                        type="number"
-                        value={sampleRate}
-                        onChange={(e) => setSampleRate(Number(e.target.value))}
-                        placeholder="48000"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="bitDepth">Bit Depth</Label>
-                      <Input
-                        id="bitDepth"
-                        type="number"
-                        value={bitDepth}
-                        onChange={(e) => setBitDepth(Number(e.target.value))}
-                        placeholder="24"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="outputFormat">Output Format</Label>
-                    <select
-                      id="outputFormat"
-                      value={outputFormat}
-                      onChange={(e) => setOutputFormat(e.target.value)}
-                      className="w-full p-2 border rounded-md"
-                    >
-                      <option value="wav">WAV</option>
-                      <option value="mp3">MP3</option>
-                      <option value="flac">FLAC</option>
-                      <option value="aac">AAC</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="processingMode">Processing Mode</Label>
-                    <select
-                      id="processingMode"
-                      value={processingMode}
-                      onChange={(e) => setProcessingMode(e.target.value)}
-                      className="w-full p-2 border rounded-md"
-                    >
-                      <option value="standard">Standard</option>
-                      <option value="aggressive">Aggressive</option>
-                      <option value="gentle">Gentle</option>
-                      <option value="music">Music Optimized</option>
-                      <option value="voice">Voice Optimized</option>
-                    </select>
-                  </div>
                 </CardContent>
               </Card>
             </TabsContent>
@@ -461,36 +337,15 @@ export function AudioCleanupContent() {
               <CardContent>
                 {(() => {
                   const s = (currentJob.status || '').toLowerCase();
-                  const phase =
-                    s === 'finishing' ? 'Finishing' :
+                  const phase = s === 'finishing' ? 'Finishing' :
                     s === 'running' || s === 'processing' ? 'Running' :
-                    s === 'queued' || s === 'pending' ? 'Queued' :
-                    'Working';
-
-                  const progress =
-                    phase === 'Queued' ? 25 :
-                    phase === 'Running' ? 65 :
-                    phase === 'Finishing' ? 90 :
-                    50;
-
-                  const predictionId = (currentJob.input_data as any)?.replicate_prediction_id;
+                    s === 'queued' || s === 'pending' ? 'Queued' : 'Working';
+                  const progress = phase === 'Queued' ? 25 : phase === 'Running' ? 65 : phase === 'Finishing' ? 90 : 50;
 
                   return (
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-sm font-medium">Step: {phase}</span>
-                        {predictionId ? (
-                          <span className="text-xs text-muted-foreground">Prediction: {String(predictionId).slice(0, 8)}…</span>
-                        ) : null}
-                      </div>
+                      <span className="text-sm font-medium">Step: {phase}</span>
                       <Progress value={progress} className="w-full" />
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <span className={phase === 'Queued' ? 'text-foreground font-medium' : ''}>Queued</span>
-                        <span>→</span>
-                        <span className={phase === 'Running' ? 'text-foreground font-medium' : ''}>Running</span>
-                        <span>→</span>
-                        <span className={phase === 'Finishing' ? 'text-foreground font-medium' : ''}>Finishing</span>
-                      </div>
                     </div>
                   );
                 })()}
@@ -549,9 +404,7 @@ export function AudioCleanupContent() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <Button onClick={() => setCurrentJobId(null)} variant="outline">
-                  Try Again
-                </Button>
+                <Button onClick={() => setCurrentJobId(null)} variant="outline">Try Again</Button>
               </CardContent>
             </Card>
           )}
@@ -561,42 +414,30 @@ export function AudioCleanupContent() {
         <div className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>AI Processing Options</CardTitle>
-              <CardDescription>Configure AI enhancement settings</CardDescription>
+              <CardTitle className="flex items-center gap-2">
+                <Settings className="h-5 w-5" />
+                AI Model Selection
+              </CardTitle>
+              <CardDescription>Choose the AI model for audio enhancement</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-              <div className="space-y-4">
-                <div>
-                  <Label className="text-sm font-medium">
-                    Noise Reduction: {noiseReduction[0]}%
-                  </Label>
-                  <Slider
-                    value={noiseReduction}
-                    onValueChange={setNoiseReduction}
-                    max={100}
-                    step={5}
-                    className="mt-2"
-                  />
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Remove background noise and unwanted artifacts
-                  </p>
-                </div>
-
-                <div>
-                  <Label className="text-sm font-medium">
-                    Voice Enhancement: {voiceEnhancement[0]}%
-                  </Label>
-                  <Slider
-                    value={voiceEnhancement}
-                    onValueChange={setVoiceEnhancement}
-                    max={100}
-                    step={5}
-                    className="mt-2"
-                  />
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Enhance vocal clarity and presence
-                  </p>
-                </div>
+              <div className="space-y-3">
+                <Label className="text-sm font-medium">Enhancement Model</Label>
+                <Select value={selectedModel} onValueChange={setSelectedModel}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MODELS.map((model) => (
+                      <SelectItem key={model.value} value={model.value}>
+                        {model.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  {MODELS.find(m => m.value === selectedModel)?.description}
+                </p>
               </div>
 
               <Button 
@@ -615,17 +456,13 @@ export function AudioCleanupContent() {
                 )}
               </Button>
 
-              {isProcessing && (
-                <div className="space-y-2">
-                  <Progress value={45} className="w-full" />
-                  <p className="text-xs text-center text-muted-foreground">
-                    AI is processing your audio...
-                  </p>
-                </div>
-              )}
+              <div className="text-xs text-muted-foreground space-y-1">
+                <p>• Costs 10 credits per audio cleanup</p>
+                <p>• Supports WAV, MP3, M4A, and more</p>
+                <p>• Processing time: 15-60 seconds</p>
+              </div>
             </CardContent>
           </Card>
-
         </div>
       </div>
     </div>

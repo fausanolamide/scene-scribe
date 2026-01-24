@@ -119,6 +119,52 @@ export function AssetLibrary({ projectId }: AssetLibraryProps) {
     return Math.round(bytes / Math.pow(1024, i) * 100) / 100 + ' ' + sizes[i];
   };
 
+  const handleDownload = async (asset: any) => {
+    try {
+      // If the file_url is already a public URL, try to use it directly
+      if (asset.file_url) {
+        // Try to fetch and download the file
+        const response = await fetch(asset.file_url);
+        if (response.ok) {
+          const blob = await response.blob();
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = asset.name || 'download';
+          document.body.appendChild(a);
+          a.click();
+          window.URL.revokeObjectURL(url);
+          document.body.removeChild(a);
+          return;
+        }
+      }
+
+      // If file_url doesn't work, try to create a fresh signed URL from storage
+      // Extract the storage path from file_url if possible
+      const storagePathMatch = asset.file_url?.match(/\/storage\/v1\/object\/(?:public|sign)\/([^?]+)/);
+      if (storagePathMatch) {
+        const [bucket, ...pathParts] = storagePathMatch[1].split('/');
+        const filePath = pathParts.join('/');
+        
+        const { data, error } = await supabase.storage
+          .from(bucket)
+          .createSignedUrl(filePath, 3600); // 1 hour valid
+
+        if (error) throw error;
+        if (data?.signedUrl) {
+          window.open(data.signedUrl, '_blank');
+          return;
+        }
+      }
+
+      // Fallback: just open the URL in a new tab
+      window.open(asset.file_url, '_blank');
+    } catch (error: any) {
+      console.error('Download error:', error);
+      toast.error('Failed to download file. Please try again.');
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -264,7 +310,7 @@ export function AssetLibrary({ projectId }: AssetLibraryProps) {
                 <Button 
                   variant="outline" 
                   size="sm" 
-                  onClick={() => window.open(asset.file_url, '_blank')}
+                  onClick={() => handleDownload(asset)}
                   className="flex-1 h-8"
                 >
                   <Download className="h-3 w-3 mr-1" />

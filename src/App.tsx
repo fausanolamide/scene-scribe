@@ -18,7 +18,7 @@ import Payment from "./pages/Payment";
 import AIChat from "./pages/AIChat";
 import AudioCleanup from "./pages/AudioCleanup";
 import VFXAnimation from "./pages/VFXAnimation";
-import MeshGenerator from "./pages/MeshGenerator";
+import TextToImageGenerator from "./pages/TextToImageGenerator";
 import MotionGenerator from "./pages/MotionGenerator";
 import Storyboard from "./pages/Storyboard";
 import ScriptBreakdown from "./pages/ScriptBreakdown";
@@ -82,7 +82,7 @@ const App = () => (
                   <Route path="/audio-cleanup" element={<AudioCleanup />} />
                   <Route path="/vfx-animation" element={<VFXAnimation />} />
                   <Route path="/vfx-animation/:projectId" element={<VFXAnimation />} />
-                  <Route path="/mesh-generator" element={<MeshGenerator />} />
+                  <Route path="/image-generator" element={<TextToImageGenerator />} />
                   <Route path="/motion-generator" element={<MotionGenerator />} />
                   <Route path="/storyboard" element={<Storyboard />} />
                   <Route path="/script-breakdown" element={<ScriptBreakdown />} />

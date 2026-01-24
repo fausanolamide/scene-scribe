@@ -12,7 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 
 // Import content components from their respective pages
-import { MeshGeneratorContent } from '@/pages/MeshGenerator';
+import { TextToImageGeneratorContent } from '@/pages/TextToImageGenerator';
 import { StoryboardContent } from '@/pages/Storyboard';
 import { MotionGeneratorContent } from '@/pages/MotionGenerator';
 
@@ -49,7 +49,7 @@ function VFXAnimationContent() {
 
         {/* Image Generator Tab - Embedded Content */}
         <TabsContent value="image" className="space-y-6">
-          <MeshGeneratorContent />
+          <TextToImageGeneratorContent />
         </TabsContent>
 
         {/* Generator Tab - Contains both 3D and Motion Generator */}

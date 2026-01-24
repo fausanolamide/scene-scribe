@@ -27,7 +27,7 @@ interface PredictionResponse {
   message?: string;
 }
 
-export function MeshGeneratorContent() {
+export function TextToImageGeneratorContent() {
   const [prompt, setPrompt] = useState('');
   const [size, setSize] = useState('1K');
   const [aspectRatio, setAspectRatio] = useState('1:1');
@@ -375,10 +375,10 @@ export function MeshGeneratorContent() {
   );
 }
 
-export default function MeshGenerator() {
+export default function TextToImageGenerator() {
   return (
     <ProtectedRoute loadingText="Loading image generator...">
-      <MeshGeneratorContent />
+      <TextToImageGeneratorContent />
     </ProtectedRoute>
   );
 }

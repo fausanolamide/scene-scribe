@@ -33,16 +33,19 @@ export function ThreeDGeneratorContent() {
       const filePath = `${user?.id}/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
-        .from('user-assets')
+        .from('vfx-assets')
         .upload(filePath, file, { upsert: true });
 
       if (uploadError) throw uploadError;
 
-      const { data: urlData } = supabase.storage
-        .from('user-assets')
-        .getPublicUrl(filePath);
+      // Create signed URL for external API access
+      const { data: signedData, error: signError } = await supabase.storage
+        .from('vfx-assets')
+        .createSignedUrl(filePath, 60 * 60 * 24); // 24 hours
 
-      setImageUrl(urlData.publicUrl);
+      if (signError) throw signError;
+      
+      setImageUrl(signedData.signedUrl);
       setImagePreview(URL.createObjectURL(file));
       toast.success('Image uploaded successfully');
     } catch (error: any) {

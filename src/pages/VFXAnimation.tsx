@@ -4,20 +4,16 @@
  * Market: Pan-African indie studios & students with budget-conscious workflows
  */
 
-import { useState } from 'react';
-import { Sparkles, Box, Film, Layout, ArrowRight, Wand2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Sparkles } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
-import { useNavigate } from 'react-router-dom';
 
-// Import content component for Image Generator
+// Import content components from their respective pages
 import { MeshGeneratorContent } from '@/pages/MeshGenerator';
+import { StoryboardContent } from '@/pages/Storyboard';
+import { MotionGeneratorContent } from '@/pages/MotionGenerator';
 
 function VFXAnimationContent() {
-  const navigate = useNavigate();
-
   return (
     <div className="container mx-auto p-6">
       <div className="mb-6">
@@ -41,32 +37,9 @@ function VFXAnimationContent() {
           <TabsTrigger value="motion">Motion Generator</TabsTrigger>
         </TabsList>
 
-        {/* Storyboard Tab */}
+        {/* Storyboard Tab - Embedded Content */}
         <TabsContent value="storyboard" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Layout className="h-5 w-5" />
-                Storyboard
-              </CardTitle>
-              <CardDescription>
-                Create and manage visual storyboards for your productions
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-center py-8">
-                <Layout className="h-16 w-16 mx-auto mb-4 text-primary opacity-70" />
-                <h3 className="text-xl font-semibold mb-2">Storyboard Creator</h3>
-                <p className="text-muted-foreground mb-4">
-                  Plan your scenes visually with AI-assisted storyboard generation
-                </p>
-                <Button onClick={() => navigate('/storyboard')} className="gap-2">
-                  Open Storyboard
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+          <StoryboardContent />
         </TabsContent>
 
         {/* Image Generator Tab - Embedded Content */}
@@ -74,32 +47,9 @@ function VFXAnimationContent() {
           <MeshGeneratorContent />
         </TabsContent>
 
-        {/* Motion Generator Tab */}
+        {/* Motion Generator Tab - Embedded Content */}
         <TabsContent value="motion" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Film className="h-5 w-5" />
-                Motion Generator
-              </CardTitle>
-              <CardDescription>
-                Generate professional mocap data from text descriptions
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-center py-8">
-                <Film className="h-16 w-16 mx-auto mb-4 text-primary opacity-70" />
-                <h3 className="text-xl font-semibold mb-2">Motion Capture Generator</h3>
-                <p className="text-muted-foreground mb-4">
-                  Generate professional mocap data for Maya, Blender, and Unreal Engine
-                </p>
-                <Button onClick={() => navigate('/motion-generator')} className="gap-2">
-                  Open Motion Generator
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+          <MotionGeneratorContent />
         </TabsContent>
       </Tabs>
     </div>

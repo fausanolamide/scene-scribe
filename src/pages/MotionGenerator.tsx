@@ -9,8 +9,10 @@ import { Progress } from '@/components/ui/progress';
 import { Film, Sparkles, Lock, Play, Download, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Navigate, useNavigate } from 'react-router-dom';
+import { ProtectedRoute } from '@/components/ProtectedRoute';
 
-export default function MotionGenerator() {
+// Exportable content component for embedding in VFX Animation page
+export function MotionGeneratorContent() {
   const { user, loading: authLoading } = useAuth();
   const { canAccessFeature, tier, getTierLabel, getTierColor, hasFullAccess } = useUserTier();
   const navigate = useNavigate();
@@ -268,5 +270,14 @@ export default function MotionGenerator() {
         </div>
       </div>
     </div>
+  );
+}
+
+// Default export for standalone page route
+export default function MotionGenerator() {
+  return (
+    <ProtectedRoute loadingText="Loading motion generator...">
+      <MotionGeneratorContent />
+    </ProtectedRoute>
   );
 }

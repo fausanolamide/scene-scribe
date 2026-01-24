@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Layout, Sparkles, Lock, Plus, Image, Palette, Download, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Navigate, useNavigate } from 'react-router-dom';
+import { ProtectedRoute } from '@/components/ProtectedRoute';
 
 interface StoryboardFrame {
   id: string;
@@ -19,7 +20,8 @@ interface StoryboardFrame {
   mood: string;
 }
 
-export default function Storyboard() {
+// Exportable content component for embedding in VFX Animation page
+export function StoryboardContent() {
   const { user, loading: authLoading } = useAuth();
   const { canAccessFeature, getTierLabel, getTierColor } = useUserTier();
   const navigate = useNavigate();
@@ -315,5 +317,14 @@ export default function Storyboard() {
         </Tabs>
       </div>
     </div>
+  );
+}
+
+// Default export for standalone page route
+export default function Storyboard() {
+  return (
+    <ProtectedRoute loadingText="Loading storyboard...">
+      <StoryboardContent />
+    </ProtectedRoute>
   );
 }

@@ -100,26 +100,66 @@ serve(async (req) => {
       }
 
       // Check user credits
-      const { data: profile, error: profileError } = await supabase
+      let { data: profile, error: profileError } = await supabase
         .from('profiles')
-        .select('credits')
+        .select('credits_remaining')
         .eq('id', user.id)
-        .single();
+        .maybeSingle();
 
-      if (profileError || !profile) {
-        throw new Error('Failed to fetch user profile');
+      // If profile doesn't exist, create one with default credits
+      if (!profile) {
+        const { data: newProfile, error: createError } = await supabase
+          .from('profiles')
+          .insert({
+            id: user.id,
+            email: user.email || 'unknown@example.com',
+            credits_remaining: 100,
+            credits_used: 0
+          })
+          .select('credits_remaining')
+          .maybeSingle();
+
+        if (createError) {
+          throw new Error(`Failed to create profile: ${createError.message}`);
+        }
+        profile = newProfile;
+      } else if (profileError) {
+        throw new Error(`Failed to fetch profile: ${profileError.message}`);
       }
 
-      if (profile.credits < CREDIT_COST) {
+      if (!profile || (profile.credits_remaining !== null && profile.credits_remaining < CREDIT_COST)) {
         return new Response(JSON.stringify({ 
-          error: `Insufficient credits. You need ${CREDIT_COST} credits, but have ${profile.credits}.` 
+          error: `Insufficient credits. You need ${CREDIT_COST} credits, but have ${profile?.credits_remaining || 0}.` 
         }), {
           status: 402,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
 
+      // Create job record
+      const { data: job, error: jobError } = await supabase
+        .from('jobs')
+        .insert({
+          user_id: user.id,
+          type: '3d-generation',
+          status: 'queued',
+          input_data: { image_url }
+        })
+        .select()
+        .single();
+
+      if (jobError) {
+        throw new Error(`Failed to create job: ${jobError.message}`);
+      }
+
+      // Deduct credits
+      await supabase
+        .from('profiles')
+        .update({ credits_remaining: profile.credits_remaining - CREDIT_COST })
+        .eq('id', user.id);
+
       // Create Tripo3D task
+      console.log('Creating Tripo3D task with image URL:', image_url);
       const tripoResponse = await fetch('https://api.tripo3d.ai/v2/openapi/task', {
         method: 'POST',
         headers: {
@@ -136,34 +176,36 @@ serve(async (req) => {
       });
 
       const tripoData: TaskResponse = await tripoResponse.json();
+      console.log('Tripo3D response:', JSON.stringify(tripoData));
 
       if (tripoData.code !== 0) {
+        // Refund credits on failure
+        await supabase
+          .from('profiles')
+          .update({ credits_remaining: profile.credits_remaining })
+          .eq('id', user.id);
+        
+        await supabase
+          .from('jobs')
+          .update({ status: 'failed', output_data: { error: tripoData.message } })
+          .eq('id', job.id);
+          
         throw new Error(tripoData.message || 'Failed to create 3D generation task');
       }
 
-      // Deduct credits
-      const { error: creditError } = await supabase.rpc('deduct_credits', {
-        user_id: user.id,
-        amount: CREDIT_COST,
-      });
-
-      if (creditError) {
-        console.error('Failed to deduct credits:', creditError);
-        // Continue anyway - task was already created
-      }
-
-      // Log the job
-      await supabase.from('asset_jobs').insert({
-        user_id: user.id,
-        type: '3d_generation',
-        status: 'processing',
-        input_data: { image_url, tripo_task_id: tripoData.data.task_id },
-        credits_used: CREDIT_COST,
-      });
+      // Update job with Tripo task ID
+      await supabase
+        .from('jobs')
+        .update({ 
+          status: 'processing',
+          input_data: { image_url, tripo_task_id: tripoData.data.task_id }
+        })
+        .eq('id', job.id);
 
       return new Response(JSON.stringify({
         success: true,
         task_id: tripoData.data.task_id,
+        job_id: job.id,
         status: 'queued',
         credits_deducted: CREDIT_COST,
       }), {

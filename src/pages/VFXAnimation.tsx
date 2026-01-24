@@ -1,30 +1,22 @@
 /* 
  * [VFX_ANIMATION] VFX & Animation Studio for Nollywood Productions
- * Core Features: Audio Cleanup, Image Generator, 3D & Motion Generator
+ * Core Features: Storyboard, Image Generator, Motion Generator
  * Market: Pan-African indie studios & students with budget-conscious workflows
  */
 
 import { useState } from 'react';
-import { Sparkles, Box, Film, ArrowRight } from 'lucide-react';
+import { Sparkles, Box, Film, Layout, ArrowRight, Wand2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { useNavigate } from 'react-router-dom';
 
-// Import content components from their respective pages
-import { AudioCleanupContent } from '@/pages/AudioCleanup';
+// Import content component for Image Generator
 import { MeshGeneratorContent } from '@/pages/MeshGenerator';
-
-/* 
- * [COMMENTED_OUT] Roto Scoping and Color Process features
- * These are temporarily disabled and can be re-enabled later.
- * See git history for full implementation details.
- */
 
 function VFXAnimationContent() {
   const navigate = useNavigate();
-  const [generatorMode, setGeneratorMode] = useState<'3d' | 'motion'>('3d');
 
   return (
     <div className="container mx-auto p-6">
@@ -42,16 +34,39 @@ function VFXAnimationContent() {
         </div>
       </div>
 
-      <Tabs defaultValue="audio" className="space-y-6">
+      <Tabs defaultValue="image" className="space-y-6">
         <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="audio">Audio Cleanup</TabsTrigger>
+          <TabsTrigger value="storyboard">Storyboard</TabsTrigger>
           <TabsTrigger value="image">Image Generator</TabsTrigger>
-          <TabsTrigger value="generator">Generator</TabsTrigger>
+          <TabsTrigger value="motion">Motion Generator</TabsTrigger>
         </TabsList>
 
-        {/* Audio Cleanup Tab - Embedded Content */}
-        <TabsContent value="audio" className="space-y-6">
-          <AudioCleanupContent />
+        {/* Storyboard Tab */}
+        <TabsContent value="storyboard" className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Layout className="h-5 w-5" />
+                Storyboard
+              </CardTitle>
+              <CardDescription>
+                Create and manage visual storyboards for your productions
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="text-center py-8">
+                <Layout className="h-16 w-16 mx-auto mb-4 text-primary opacity-70" />
+                <h3 className="text-xl font-semibold mb-2">Storyboard Creator</h3>
+                <p className="text-muted-foreground mb-4">
+                  Plan your scenes visually with AI-assisted storyboard generation
+                </p>
+                <Button onClick={() => navigate('/storyboard')} className="gap-2">
+                  Open Storyboard
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
         </TabsContent>
 
         {/* Image Generator Tab - Embedded Content */}
@@ -59,74 +74,33 @@ function VFXAnimationContent() {
           <MeshGeneratorContent />
         </TabsContent>
 
-        {/* Generator Tab - Contains 3D and Motion Generator Links */}
-        <TabsContent value="generator" className="space-y-6">
+        {/* Motion Generator Tab */}
+        <TabsContent value="motion" className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Generator</CardTitle>
+              <CardTitle className="flex items-center gap-2">
+                <Film className="h-5 w-5" />
+                Motion Generator
+              </CardTitle>
               <CardDescription>
-                Choose between 3D model generation or motion capture data generation
+                Generate professional mocap data from text descriptions
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              {/* Mode Selection */}
-              <div className="flex gap-4 mb-6">
-                <Button
-                  variant={generatorMode === '3d' ? 'default' : 'outline'}
-                  onClick={() => setGeneratorMode('3d')}
-                  className="flex-1 gap-2"
-                >
-                  <Box className="h-4 w-4" />
-                  3D Generator
-                </Button>
-                <Button
-                  variant={generatorMode === 'motion' ? 'default' : 'outline'}
-                  onClick={() => setGeneratorMode('motion')}
-                  className="flex-1 gap-2"
-                >
-                  <Film className="h-4 w-4" />
-                  Motion Generator
+            <CardContent>
+              <div className="text-center py-8">
+                <Film className="h-16 w-16 mx-auto mb-4 text-primary opacity-70" />
+                <h3 className="text-xl font-semibold mb-2">Motion Capture Generator</h3>
+                <p className="text-muted-foreground mb-4">
+                  Generate professional mocap data for Maya, Blender, and Unreal Engine
+                </p>
+                <Button onClick={() => navigate('/motion-generator')} className="gap-2">
+                  Open Motion Generator
+                  <ArrowRight className="h-4 w-4" />
                 </Button>
               </div>
-
-              {/* 3D Generator Content */}
-              {generatorMode === '3d' && (
-                <div className="text-center py-8">
-                  <Box className="h-16 w-16 mx-auto mb-4 text-primary opacity-70" />
-                  <h3 className="text-xl font-semibold mb-2">3D Model Generator</h3>
-                  <p className="text-muted-foreground mb-4">
-                    Generate 3D models from images or text descriptions for use in your productions
-                  </p>
-                  <Button onClick={() => navigate('/mesh-generator')} className="gap-2">
-                    Open 3D Generator
-                    <ArrowRight className="h-4 w-4" />
-                  </Button>
-                </div>
-              )}
-
-              {/* Motion Generator Content */}
-              {generatorMode === 'motion' && (
-                <div className="text-center py-8">
-                  <Film className="h-16 w-16 mx-auto mb-4 text-primary opacity-70" />
-                  <h3 className="text-xl font-semibold mb-2">Motion Generator</h3>
-                  <p className="text-muted-foreground mb-4">
-                    Generate professional mocap data from text descriptions for Maya, Blender, and Unreal Engine
-                  </p>
-                  <Button onClick={() => navigate('/motion-generator')} className="gap-2">
-                    Open Motion Generator
-                    <ArrowRight className="h-4 w-4" />
-                  </Button>
-                </div>
-              )}
             </CardContent>
           </Card>
         </TabsContent>
-
-        {/* 
-         * [COMMENTED_OUT] Roto Scoping and Color Process Tabs
-         * These features are temporarily disabled. See git history for implementation.
-         */}
-
       </Tabs>
     </div>
   );

@@ -15,6 +15,7 @@ import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { TextToImageGeneratorContent } from '@/pages/TextToImageGenerator';
 import { StoryboardContent } from '@/pages/Storyboard';
 import { MotionGeneratorContent } from '@/pages/MotionGenerator';
+import { ThreeDGeneratorContent } from '@/components/ThreeDGenerator';
 
 function VFXAnimationContent() {
   const [generatorMode, setGeneratorMode] = useState<'3d' | 'motion'>('3d');
@@ -86,27 +87,7 @@ function VFXAnimationContent() {
 
           {/* Conditional Content based on mode */}
           {generatorMode === '3d' && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Box className="h-5 w-5" />
-                  3D Model Generator
-                </CardTitle>
-                <CardDescription>
-                  Generate 3D models from images or text for use in your productions
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="text-center py-8">
-                <Box className="h-16 w-16 mx-auto mb-4 text-primary opacity-70" />
-                <h3 className="text-xl font-semibold mb-2">3D Model Generator</h3>
-                <p className="text-muted-foreground mb-4">
-                  Generate 3D models from images or text descriptions for Maya, Blender, and Unreal Engine
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  Coming soon - 3D generation will be available in a future update
-                </p>
-              </CardContent>
-            </Card>
+            <ThreeDGeneratorContent />
           )}
 
           {generatorMode === 'motion' && (

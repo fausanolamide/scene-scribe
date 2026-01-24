@@ -129,11 +129,33 @@ export function ThreeDGeneratorContent() {
         body: { action: 'generate', image_url: imageUrl },
       });
 
+      // Handle specific error responses from the edge function
+      if (data?.error) {
+        let errorMessage = data.error;
+        
+        // Check for specific error codes
+        if (data.error_code === 'TRIPO_NO_CREDITS') {
+          errorMessage = '3D generation service temporarily unavailable. Your credits have been refunded.';
+          toast.error(errorMessage, { duration: 6000 });
+        } else if (data.error_code === 'TRIPO_INVALID_IMAGE') {
+          toast.error('Invalid image format. Please try a different image (PNG, JPG, WebP).', { duration: 5000 });
+        } else if (data.error_code === 'TRIPO_IMAGE_DOWNLOAD_FAILED') {
+          toast.error('Image upload issue. Please try uploading again.', { duration: 5000 });
+        } else if (data.credits_refunded) {
+          toast.error(`${errorMessage} Your credits have been refunded.`, { duration: 5000 });
+        } else {
+          toast.error(errorMessage);
+        }
+        setStatusMessage('');
+        setIsGenerating(false);
+        return;
+      }
+
       if (error) throw error;
-      if (!data.success) throw new Error(data.error || 'Failed to start generation');
+      if (!data?.success) throw new Error(data?.error || 'Failed to start generation');
 
       toast.success(`Generation started. ${data.credits_deducted} credits used.`);
-      setStatusMessage('Processing your image...');
+      setStatusMessage('Processing your image... This may take a few minutes.');
 
       const generationResult = await pollTask(data.task_id);
       setResult(generationResult);
@@ -142,8 +164,9 @@ export function ThreeDGeneratorContent() {
       toast.success('3D model ready!');
     } catch (error: any) {
       console.error('Generation error:', error);
-      toast.error(error.message || 'Failed to generate 3D model');
-      setStatusMessage('');
+      const errorMsg = error.message || 'Failed to generate 3D model';
+      toast.error(errorMsg);
+      setStatusMessage('Generation failed. Please try again.');
     } finally {
       setIsGenerating(false);
     }

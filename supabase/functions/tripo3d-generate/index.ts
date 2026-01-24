@@ -185,12 +185,37 @@ serve(async (req) => {
           .update({ credits_remaining: profile.credits_remaining })
           .eq('id', user.id);
         
+        // Map Tripo3D error codes to user-friendly messages
+        let errorMessage = tripoData.message || 'Failed to create 3D generation task';
+        let errorCode = 'TRIPO_ERROR';
+        
+        if (tripoData.code === 2010) {
+          errorMessage = 'The 3D generation service is temporarily unavailable (provider credits exhausted). Please try again later or contact support.';
+          errorCode = 'TRIPO_NO_CREDITS';
+        } else if (tripoData.code === 2001) {
+          errorMessage = 'Invalid image format. Please upload a valid image (PNG, JPG, WebP).';
+          errorCode = 'TRIPO_INVALID_IMAGE';
+        } else if (tripoData.code === 2002) {
+          errorMessage = 'Image could not be downloaded. Please try uploading a different image.';
+          errorCode = 'TRIPO_IMAGE_DOWNLOAD_FAILED';
+        } else if (tripoData.code === 1001) {
+          errorMessage = '3D service authentication failed. Please contact support.';
+          errorCode = 'TRIPO_AUTH_ERROR';
+        }
+        
         await supabase
           .from('jobs')
-          .update({ status: 'failed', output_data: { error: tripoData.message } })
+          .update({ status: 'failed', output_data: { error: errorMessage, error_code: errorCode, tripo_code: tripoData.code } })
           .eq('id', job.id);
-          
-        throw new Error(tripoData.message || 'Failed to create 3D generation task');
+        
+        return new Response(JSON.stringify({ 
+          error: errorMessage,
+          error_code: errorCode,
+          credits_refunded: true
+        }), {
+          status: tripoData.code === 2010 ? 503 : 422,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
       }
 
       // Update job with Tripo task ID

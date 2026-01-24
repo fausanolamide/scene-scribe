@@ -182,6 +182,7 @@ serve(async (req) => {
         },
         body: JSON.stringify({
           type: 'image_to_model',
+          model_version: 'v3.0',
           file: {
             type: 'url',
             url: image_url,

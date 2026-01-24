@@ -886,7 +886,7 @@ function ScriptBreakdownContent() {
               </Button>
               
               <p className="text-xs text-muted-foreground text-center">
-                Cost: ~₦150 per 10-page script • Uses Groq LLM
+                Cost: ~₦150 per 10-page script
               </p>
             </CardContent>
           </Card>
@@ -991,7 +991,7 @@ function ScriptBreakdownContent() {
               )}
 
               <p className="text-xs text-muted-foreground">
-                Cost: 5 credits per translation • Powered by Groq LLM
+                Cost: 5 credits per translation
               </p>
             </CardContent>
           </Card>

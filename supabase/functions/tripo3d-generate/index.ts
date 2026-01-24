@@ -66,6 +66,7 @@ serve(async (req) => {
 
     // Poll for task status
     if (action === 'poll' && task_id) {
+      console.log('Polling task:', task_id);
       const pollResponse = await fetch(`https://api.tripo3d.ai/v2/openapi/task/${task_id}`, {
         method: 'GET',
         headers: {
@@ -73,10 +74,23 @@ serve(async (req) => {
         },
       });
 
-      const pollData: TaskResponse = await pollResponse.json();
+      const pollData = await pollResponse.json();
+      console.log('Poll response:', JSON.stringify(pollData));
       
       if (pollData.code !== 0) {
-        throw new Error(pollData.message || 'Failed to poll task');
+        return new Response(JSON.stringify({
+          success: false,
+          error: pollData.message || 'Failed to poll task',
+        }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      // Include any failure info in the output
+      const taskOutput = pollData.data.output || {};
+      if (pollData.data.status === 'failed') {
+        taskOutput.error = pollData.data.failure_reason || pollData.message || 'Generation failed on the server';
       }
 
       return new Response(JSON.stringify({
@@ -84,7 +98,7 @@ serve(async (req) => {
         task_id: pollData.data.task_id,
         status: pollData.data.status,
         progress: pollData.data.progress || 0,
-        output: pollData.data.output,
+        output: taskOutput,
       }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });

@@ -88,11 +88,24 @@ export function ThreeDGeneratorContent() {
         body: { action: 'poll', task_id: taskId },
       });
 
-      if (error) throw error;
-      if (!data.success) throw new Error('Failed to poll task');
+      if (error) {
+        console.error('Poll error:', error);
+        throw new Error(`Polling failed: ${error.message}`);
+      }
+      
+      if (!data?.success) {
+        console.error('Poll failed:', data);
+        throw new Error(data?.error || 'Failed to poll task status');
+      }
 
-      setProgress(data.progress || 0);
-      setStatusMessage(`Status: ${data.status} (${data.progress || 0}%)`);
+      const progressValue = data.progress || 0;
+      setProgress(progressValue);
+      
+      // More user-friendly status messages
+      const statusText = data.status === 'running' ? 'Processing' : 
+                        data.status === 'queued' ? 'Queued' : 
+                        data.status === 'success' ? 'Complete' : data.status;
+      setStatusMessage(`${statusText}... (${progressValue}%)`);
 
       if (data.status === 'success' && data.output) {
         return {
@@ -103,14 +116,16 @@ export function ThreeDGeneratorContent() {
       }
 
       if (data.status === 'failed') {
-        throw new Error('3D generation failed');
+        const failReason = data.output?.error || data.error || 'Unknown error during 3D generation';
+        console.error('3D generation failed:', data);
+        throw new Error(failReason);
       }
 
       await new Promise(resolve => setTimeout(resolve, 5000));
       attempts++;
     }
 
-    throw new Error('Generation timed out');
+    throw new Error('Generation timed out after 10 minutes. Please try again.');
   }, []);
 
   const handleGenerate = async () => {

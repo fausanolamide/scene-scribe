@@ -15,17 +15,17 @@ import { useFileUpload } from '@/hooks/useFileUpload';
 import { useJobStatus } from '@/hooks/useJobStatus';
 import { useTranslation } from 'react-i18next';
 
-// Available AI models for speech enhancement
+// Available enhancement modes
 const MODELS = [
   { 
     value: 'mossformer2_se_48k', 
-    label: 'MossFormer2 (48kHz)', 
+    label: 'High Quality (48kHz)', 
     description: 'Best for speech enhancement at high quality (recommended)'
   },
   { 
     value: 'resemble_denoiser', 
-    label: 'Resemble Denoiser', 
-    description: 'Alternative denoiser, good for general audio cleanup'
+    label: 'Standard', 
+    description: 'Good for general audio cleanup and noise removal'
   },
 ];
 

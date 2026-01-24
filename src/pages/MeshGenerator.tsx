@@ -101,7 +101,7 @@ export function MeshGeneratorContent() {
     setStatusMessage('');
     setGeneratedImages([]);
 
-    toast.loading('Generating with Seedream 4.0...', { id: 'seedream-generate' });
+    toast.loading('Generating images...', { id: 'image-generate' });
 
     try {
       const { data, error } = await supabase.functions.invoke<PredictionResponse>('text-to-image', {
@@ -135,11 +135,11 @@ export function MeshGeneratorContent() {
       }
 
       setGeneratedImages(images);
-      setStatusMessage('Generated with Seedream 4.0 by ByteDance');
-      toast.success('Images ready!', { id: 'seedream-generate' });
+      setStatusMessage('Images generated successfully');
+      toast.success('Images ready!', { id: 'image-generate' });
     } catch (err: any) {
       console.error('Image generation error:', err);
-      toast.error(err?.message || 'Failed to generate images', { id: 'seedream-generate' });
+      toast.error(err?.message || 'Failed to generate images', { id: 'image-generate' });
     } finally {
       setIsGenerating(false);
     }
@@ -168,12 +168,9 @@ export function MeshGeneratorContent() {
               <Wand2 className="h-8 w-8 sm:h-10 sm:w-10 text-[#00ff99]" />
               AI Image Generator
             </h1>
-            <p className="text-gray-400">Text-to-image powered by Seedream 4.0 on Replicate</p>
+            <p className="text-gray-400">Create stunning images with AI</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:gap-4">
-            <Badge className="bg-[#00ff99]/20 text-[#00ff99] border-[#00ff99]/50 px-4 py-2">
-              Seedream 4.0
-            </Badge>
             <Badge className="bg-purple-500/20 text-purple-400 border-purple-500/50 px-4 py-2">
               Up to 4K
             </Badge>
@@ -321,7 +318,7 @@ export function MeshGeneratorContent() {
                   </Badge>
                 )}
               </CardTitle>
-              <CardDescription>Generated images from Seedream 4.0</CardDescription>
+              <CardDescription>Your AI-generated images</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {isGenerating && (

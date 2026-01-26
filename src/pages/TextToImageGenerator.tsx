@@ -151,8 +151,31 @@ export function TextToImageGeneratorContent() {
     setStatusMessage('');
   };
 
-  const handleDownload = (url: string) => {
-    window.open(url, '_blank');
+  const handleDownload = async (url: string, index: number) => {
+    try {
+      toast.loading('Downloading image...', { id: 'image-download' });
+      
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Failed to fetch image');
+      
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = `generated-image-${index + 1}-${Date.now()}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      
+      URL.revokeObjectURL(blobUrl);
+      toast.success('Image downloaded!', { id: 'image-download' });
+    } catch (err) {
+      console.error('Download error:', err);
+      toast.error('Failed to download image', { id: 'image-download' });
+      // Fallback to opening in new tab
+      window.open(url, '_blank');
+    }
   };
 
   const handleSample = (text: string) => {
@@ -351,7 +374,7 @@ export function TextToImageGeneratorContent() {
                           size="sm"
                           variant="outline"
                           className="border-[#00ff99]/30 text-white"
-                          onClick={() => handleDownload(url)}
+                          onClick={() => handleDownload(url, idx)}
                         >
                           <Download className="h-4 w-4 mr-1" />
                           Download

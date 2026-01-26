@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { Send, Bot, User, Loader2, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { useNavigate } from 'react-router-dom';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,19 +24,27 @@ interface ChatMessage {
   is_ai_response: boolean;
   created_at: string;
   user_id: string;
+  session_id?: string;
 }
 
 interface ChatAssistantProps {
   projectId?: string;
+  sessionId?: string | null;
+  onSessionCreated?: (sessionId: string) => void;
 }
 
 const quickPrompts = [
   "Analyze my script structure",
   "Create a shooting schedule",
   "List all props needed",
+  "Help me brainstorm ideas",
 ];
 
-export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProps) {
+export function ChatAssistant({ 
+  projectId: initialProjectId,
+  sessionId: initialSessionId,
+  onSessionCreated,
+}: ChatAssistantProps) {
   const { user } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -43,6 +52,7 @@ export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProp
   const [message, setMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [localMessages, setLocalMessages] = useState<ChatMessage[]>([]);
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(initialSessionId ?? null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   
   // Initialize from prop, then localStorage, then empty
@@ -81,7 +91,6 @@ export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProp
   // Auto-select first project only if none saved and none provided
   useEffect(() => {
     if (!selectedProjectId && projects.length > 0) {
-      // Check if saved project still exists
       const savedId = localStorage.getItem('chat-assistant-project-id');
       const savedExists = savedId && projects.some(p => p.id === savedId);
       
@@ -101,36 +110,59 @@ export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProp
   // Reset local messages when switching context
   useEffect(() => {
     setLocalMessages([]);
-  }, [selectedProjectId]);
+    setCurrentSessionId(initialSessionId ?? null);
+  }, [selectedProjectId, initialSessionId]);
 
-  // Fetch chat messages only in project context
+  // Fetch chat messages by session ID
   const { data: dbMessages = [] } = useQuery({
-    queryKey: ['chat-messages', selectedProjectId],
+    queryKey: ['chat-messages', currentSessionId],
     queryFn: async () => {
+      if (!currentSessionId) return [];
       const { data, error } = await supabase
         .from('chat_messages')
         .select('*')
-        .eq('project_id', selectedProjectId!)
+        .eq('session_id', currentSessionId)
         .order('created_at', { ascending: true });
       
       if (error) throw error;
       return data as ChatMessage[];
     },
-    enabled: inProjectContext,
+    enabled: !!currentSessionId,
   });
 
   // Combine persisted messages (if any) with local optimistic ones
-  const messages = inProjectContext ? [...dbMessages, ...localMessages] : localMessages;
+  const messages = currentSessionId ? [...dbMessages, ...localMessages] : localMessages;
+
+  // Create a new session
+  const createSession = async (firstMessage: string): Promise<string> => {
+    const title = firstMessage.length > 50 
+      ? firstMessage.substring(0, 47) + '...' 
+      : firstMessage;
+
+    const { data, error } = await supabase
+      .from('chat_sessions')
+      .insert({
+        user_id: user!.id,
+        project_id: inProjectContext ? selectedProjectId : null,
+        title,
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+    return data.id;
+  };
 
   // Send message mutation with robust error handling
   const sendMessageMutation = useMutation({
-    mutationFn: async (userMessage: string) => {
+    mutationFn: async ({ userMessage, sessionId }: { userMessage: string; sessionId: string }) => {
       try {
         const authToken = (await supabase.auth.getSession()).data.session?.access_token;
         const { data, error } = await supabase.functions.invoke('ai-assistant', {
           body: { 
             projectId: inProjectContext ? selectedProjectId : undefined, 
-            message: userMessage 
+            message: userMessage,
+            sessionId,
           },
           headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined
         });
@@ -147,8 +179,9 @@ export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProp
       }
     },
     onSuccess: () => {
-      if (inProjectContext) {
-        queryClient.invalidateQueries({ queryKey: ['chat-messages', selectedProjectId] });
+      if (currentSessionId) {
+        queryClient.invalidateQueries({ queryKey: ['chat-messages', currentSessionId] });
+        queryClient.invalidateQueries({ queryKey: ['chat-sessions'] });
       }
     },
     onError: (error: any) => {
@@ -163,16 +196,16 @@ export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProp
   // Clear chat history mutation
   const clearHistoryMutation = useMutation({
     mutationFn: async () => {
-      if (!inProjectContext) return;
+      if (!currentSessionId) return;
       const { error } = await supabase
         .from('chat_messages')
         .delete()
-        .eq('project_id', selectedProjectId);
+        .eq('session_id', currentSessionId);
       if (error) throw error;
     },
     onSuccess: () => {
       setLocalMessages([]);
-      queryClient.invalidateQueries({ queryKey: ['chat-messages', selectedProjectId] });
+      queryClient.invalidateQueries({ queryKey: ['chat-messages', currentSessionId] });
       toast({ title: "Chat history cleared" });
     },
     onError: (error: any) => {
@@ -182,14 +215,6 @@ export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProp
 
   const runQuickCommand = useCallback(async (command: string) => {
     if (isLoading) return;
-    if (!inProjectContext) {
-      toast({
-        title: "Select a project",
-        description: "Pick a project to send AI requests and save outputs.",
-        variant: "destructive",
-      });
-      return;
-    }
 
     const tempUser: ChatMessage = {
       id: crypto.randomUUID(),
@@ -209,7 +234,16 @@ export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProp
 
     try {
       setIsLoading(true);
-      const aiResp = await sendMessageMutation.mutateAsync(command);
+      
+      // Create session if needed
+      let sessionId = currentSessionId;
+      if (!sessionId) {
+        sessionId = await createSession(command);
+        setCurrentSessionId(sessionId);
+        onSessionCreated?.(sessionId);
+      }
+
+      const aiResp = await sendMessageMutation.mutateAsync({ userMessage: command, sessionId });
       setLocalMessages((prev) => {
         const filtered = prev.filter((m) => m.id !== tempBot.id && m.id !== tempUser.id);
         return [
@@ -224,19 +258,11 @@ export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProp
     } finally {
       setIsLoading(false);
     }
-  }, [inProjectContext, isLoading, sendMessageMutation, toast, user?.id]);
+  }, [currentSessionId, isLoading, sendMessageMutation, user?.id, onSessionCreated]);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!message.trim() || isLoading) return;
-    if (!inProjectContext) {
-      toast({
-        title: "Select a project",
-        description: "Pick a project to send AI requests and save outputs.",
-        variant: "destructive",
-      });
-      return;
-    }
 
     const userMessage = message.trim();
     const tempUser: ChatMessage = {
@@ -259,7 +285,15 @@ export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProp
     setIsLoading(true);
 
     try {
-      const aiResp = await sendMessageMutation.mutateAsync(userMessage);
+      // Create session if needed
+      let sessionId = currentSessionId;
+      if (!sessionId) {
+        sessionId = await createSession(userMessage);
+        setCurrentSessionId(sessionId);
+        onSessionCreated?.(sessionId);
+      }
+
+      const aiResp = await sendMessageMutation.mutateAsync({ userMessage, sessionId });
       setLocalMessages((prev) => {
         const filtered = prev.filter((m) => m.id !== tempBot.id && m.id !== tempUser.id);
         return [
@@ -279,167 +313,146 @@ export function ChatAssistant({ projectId: initialProjectId }: ChatAssistantProp
   // Auto-scroll to bottom when new messages arrive
   useEffect(() => {
     if (scrollAreaRef.current) {
-      const scrollElement = scrollAreaRef.current.querySelector('[data-radix-scroll-area-viewport]');
-      if (scrollElement) {
-        scrollElement.scrollTop = scrollElement.scrollHeight;
-      }
+      scrollAreaRef.current.scrollTop = scrollAreaRef.current.scrollHeight;
     }
   }, [messages]);
 
   return (
-    <Card className="h-full flex flex-col min-h-0">
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between gap-3">
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <Bot className="h-5 w-5 text-primary" />
-            AI Assistant
-          </CardTitle>
-          <div className="w-72">
-            <Select
-              value={selectedProjectId}
-              onValueChange={setSelectedProjectId}
-              disabled={projectsLoading || projects.length === 0}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select a project (required)" />
-              </SelectTrigger>
-              <SelectContent>
-                {projects.map((project) => (
-                  <SelectItem key={project.id} value={project.id}>
-                    {project.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+    <div className="h-full flex flex-col">
+      {/* Header with project selector */}
+      <div className="px-4 py-3 border-b flex items-center justify-between gap-3 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <span>Project context:</span>
+          <Select
+            value={selectedProjectId}
+            onValueChange={setSelectedProjectId}
+            disabled={projectsLoading || projects.length === 0}
+          >
+            <SelectTrigger className="w-48 h-8">
+              <SelectValue placeholder="Select a project" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="global">No project (general)</SelectItem>
+              {projects.map((project) => (
+                <SelectItem key={project.id} value={project.id}>
+                  {project.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
-        {inProjectContext ? (
-          <div className="flex items-center justify-between text-sm text-muted-foreground pt-1">
-            <span>
-              Context: {selectedProject.current?.name || 'Project'} — all prompts and saves stay in this project.
-            </span>
-          <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2">
+          {messages.length > 0 && (
             <Button
               variant="ghost"
               size="sm"
-              className="h-8"
-              onClick={() => navigate('/asset-library')}
+              className="h-8 text-destructive hover:text-destructive"
+              onClick={() => clearHistoryMutation.mutate()}
+              disabled={clearHistoryMutation.isPending}
             >
-              View Assets
+              <Trash2 className="h-4 w-4 mr-1" />
+              Clear
             </Button>
-            {messages.length > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 text-destructive hover:text-destructive"
-                onClick={() => clearHistoryMutation.mutate()}
-                disabled={clearHistoryMutation.isPending}
+          )}
+        </div>
+      </div>
+
+      {/* Messages Area */}
+      <div 
+        ref={scrollAreaRef}
+        className="flex-1 overflow-y-auto px-4 py-4"
+      >
+        <div className="max-w-3xl mx-auto space-y-4">
+          {messages.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 px-4">
+              <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-6">
+                <Bot className="h-8 w-8 text-primary" />
+              </div>
+              <h3 className="text-xl font-medium mb-2">
+                How can I help you today?
+              </h3>
+              <p className="text-muted-foreground text-center max-w-md mb-8">
+                Ask me about script breakdowns, schedules, props, or any production planning.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full max-w-lg">
+                {quickPrompts.map((prompt) => (
+                  <Button
+                    key={prompt}
+                    variant="outline"
+                    size="sm"
+                    className="justify-start h-auto py-3 px-4 text-left"
+                    onClick={() => runQuickCommand(prompt)}
+                    disabled={isLoading}
+                  >
+                    <span className="truncate">{prompt}</span>
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            messages.map((msg) => (
+              <div
+                key={msg.id}
+                className={`flex gap-3 ${
+                  msg.is_ai_response ? 'justify-start' : 'justify-end'
+                }`}
               >
-                <Trash2 className="h-4 w-4 mr-1" />
-                Clear History
-              </Button>
-            )}
-          </div>
-          </div>
-        ) : (
-          <p className="text-sm text-destructive pt-1">
-            Select a project to chat and save AI outputs.
-          </p>
-        )}
-      </CardHeader>
-
-
-
-      <CardContent className="flex-1 flex flex-col p-0">
-        <div className="flex-1 px-4" ref={scrollAreaRef}>
-          <div className="space-y-4 pb-4">
-            {messages.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 px-4">
-                <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-6">
-                  <Bot className="h-8 w-8 text-primary" />
+                {msg.is_ai_response && (
+                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                    <Bot className="h-4 w-4 text-primary" />
+                  </div>
+                )}
+                <div
+                  className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm ${
+                    msg.is_ai_response
+                      ? 'bg-muted text-foreground'
+                      : 'bg-primary text-primary-foreground'
+                  }`}
+                >
+                  <p className="whitespace-pre-wrap">{msg.message}</p>
                 </div>
-                <h3 className="text-lg font-medium mb-2">
-                  {inProjectContext ? 'How can I help you today?' : 'Welcome to AI Assistant'}
-                </h3>
-                <p className="text-muted-foreground text-center max-w-md mb-8">
-                  {inProjectContext
-                    ? 'Ask me about script breakdowns, schedules, props, or any production planning.'
-                    : 'Select a project above to start chatting and save your results.'}
-                </p>
-                {inProjectContext && (
-                  <div className="flex flex-col gap-2 w-full max-w-sm">
-                    <p className="text-sm text-muted-foreground text-center mb-2">Try one of these:</p>
-                    {quickPrompts.map((prompt) => (
-                      <Button
-                        key={prompt}
-                        variant="outline"
-                        size="sm"
-                        className="justify-start h-auto py-3 px-4 text-left"
-                        onClick={() => runQuickCommand(prompt)}
-                        disabled={isLoading}
-                      >
-                        <span className="truncate">{prompt}</span>
-                      </Button>
-                    ))}
+                {!msg.is_ai_response && (
+                  <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0">
+                    <User className="h-4 w-4 text-primary-foreground" />
                   </div>
                 )}
               </div>
-            ) : (
-              messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`flex gap-3 ${
-                    msg.is_ai_response ? 'justify-start' : 'justify-end'
-                  }`}
-                >
-                  {msg.is_ai_response && (
-                    <Bot className="h-6 w-6 text-primary shrink-0 mt-1" />
-                  )}
-                  <div
-                    className={`max-w-[80%] rounded-lg p-3 text-sm ${
-                      msg.is_ai_response
-                        ? 'bg-muted text-foreground'
-                        : 'bg-primary text-primary-foreground'
-                    }`}
-                  >
-                    <p className="whitespace-pre-wrap">{msg.message}</p>
-                  </div>
-                  {!msg.is_ai_response && (
-                    <User className="h-6 w-6 text-muted-foreground shrink-0 mt-1" />
-                  )}
-                </div>
-              ))
-            )}
-            {isLoading && (
-              <div className="flex gap-3 justify-start">
-                <Bot className="h-6 w-6 text-primary shrink-0 mt-1" />
-                <div className="bg-muted rounded-lg p-3">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                </div>
+            ))
+          )}
+          {isLoading && (
+            <div className="flex gap-3 justify-start">
+              <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                <Bot className="h-4 w-4 text-primary" />
               </div>
-            )}
-          </div>
+              <div className="bg-muted rounded-2xl px-4 py-3">
+                <Loader2 className="h-4 w-4 animate-spin" />
+              </div>
+            </div>
+          )}
         </div>
+      </div>
 
-        <div className="border-t p-4">
-          <form onSubmit={handleSendMessage} className="flex gap-2">
+      {/* Input Area */}
+      <div className="border-t p-4 bg-background">
+        <form onSubmit={handleSendMessage} className="max-w-3xl mx-auto">
+          <div className="flex gap-2">
             <Input
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="Ask about script breakdown, scheduling..."
-              disabled={isLoading || !inProjectContext}
+              disabled={isLoading}
               className="flex-1"
             />
             <Button 
               type="submit" 
               size="icon"
-              disabled={isLoading || !message.trim() || !inProjectContext}
+              disabled={isLoading || !message.trim()}
             >
               <Send className="h-4 w-4" />
             </Button>
-          </form>
-        </div>
-      </CardContent>
-    </Card>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }

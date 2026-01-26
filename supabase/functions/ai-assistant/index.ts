@@ -20,9 +20,18 @@ serve(async (req) => {
   }
 
   try {
-    const { message, projectId } = await req.json();
+    // Get user from auth header
+    const authHeader = req.headers.get('Authorization');
+    let userId: string | null = null;
+    if (authHeader) {
+      const token = authHeader.replace('Bearer ', '');
+      const { data: { user } } = await supabase.auth.getUser(token);
+      userId = user?.id || null;
+    }
 
-    console.log('AI Assistant request:', { message, projectId });
+    const { message, projectId, sessionId } = await req.json();
+
+    console.log('AI Assistant request:', { message, projectId, sessionId, userId });
 
     if (!openAIApiKey) {
       console.warn('OPENAI_API_KEY is not set. Returning fallback response.');
@@ -71,16 +80,33 @@ serve(async (req) => {
           project.breakdowns = [];
         }
 
-        // Fetch recent chat history for memory/continuity
-        const { data: chatHistory } = await supabase
+        // Fetch recent chat history for memory/continuity (prefer sessionId over projectId)
+        let chatHistoryQuery = supabase
           .from('chat_messages')
           .select('message, is_ai_response, created_at')
-          .eq('project_id', projectId)
           .order('created_at', { ascending: false })
-          .limit(10); // Last 10 messages for context
+          .limit(10);
+        
+        if (sessionId) {
+          chatHistoryQuery = chatHistoryQuery.eq('session_id', sessionId);
+        } else {
+          chatHistoryQuery = chatHistoryQuery.eq('project_id', projectId);
+        }
+        
+        const { data: chatHistory } = await chatHistoryQuery;
 
         project.chatHistory = (chatHistory || []).reverse(); // Oldest first
       }
+    } else if (sessionId) {
+      // No project but we have a session - fetch chat history for context
+      const { data: chatHistory } = await supabase
+        .from('chat_messages')
+        .select('message, is_ai_response, created_at')
+        .eq('session_id', sessionId)
+        .order('created_at', { ascending: false })
+        .limit(10);
+      
+      project = { chatHistory: (chatHistory || []).reverse() };
     }
 
     if (projectError) {
@@ -191,6 +217,33 @@ AVAILABLE TOOLS IN THIS PLATFORM:
     const aiResponse = data.choices[0].message.content;
 
     console.log('AI response generated successfully');
+
+    // Save messages to database if we have a session
+    if (sessionId && userId) {
+      // Save user message
+      await supabase.from('chat_messages').insert({
+        user_id: userId,
+        project_id: projectId || null,
+        session_id: sessionId,
+        message: message,
+        is_ai_response: false,
+      });
+
+      // Save AI response
+      await supabase.from('chat_messages').insert({
+        user_id: userId,
+        project_id: projectId || null,
+        session_id: sessionId,
+        message: aiResponse,
+        is_ai_response: true,
+      });
+
+      // Update session's updated_at
+      await supabase
+        .from('chat_sessions')
+        .update({ updated_at: new Date().toISOString() })
+        .eq('id', sessionId);
+    }
 
     return new Response(JSON.stringify({ response: aiResponse }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

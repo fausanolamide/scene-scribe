@@ -117,8 +117,11 @@ export function ThreeDGeneratorContent() {
 
       if (data.status === 'failed') {
         const failReason = data.output?.error || data.error || 'Unknown error during 3D generation';
+        const errorCode = data.output?.error_code;
         console.error('3D generation failed:', data);
-        throw new Error(failReason);
+        // Include error code in the message for debugging
+        const fullError = errorCode ? `${failReason} (Error code: ${errorCode})` : failReason;
+        throw new Error(fullError);
       }
 
       await new Promise(resolve => setTimeout(resolve, 5000));

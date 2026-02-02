@@ -29,6 +29,7 @@ interface TokenPackage {
   tokens: number;
   amount: number;       // Price in Naira
   popular?: boolean;
+  isWaitlist?: boolean; // For Studio Plan waiting list
 }
 
 /**
@@ -37,10 +38,10 @@ interface TokenPackage {
  * To modify packages, update both here AND in paystack-payment/index.ts
  */
 export const TOKEN_PACKAGES: TokenPackage[] = [
-  { id: 'starter', name: 'Starter Pack', tokens: 50, amount: 500 },
-  { id: 'standard', name: 'Standard Pack', tokens: 150, amount: 1000, popular: true },
-  { id: 'premium', name: 'Premium Pack', tokens: 500, amount: 3000 },
-  { id: 'pro', name: 'Pro Pack', tokens: 1500, amount: 8000 },
+  { id: 'starter', name: 'Starter Pack', tokens: 50, amount: 5000 },
+  { id: 'standard', name: 'Standard Pack', tokens: 150, amount: 10000, popular: true },
+  { id: 'premium', name: 'Premium Pack', tokens: 350, amount: 20000 },
+  { id: 'studio', name: 'Studio Plan', tokens: 0, amount: 0, isWaitlist: true },
 ];
 
 /**

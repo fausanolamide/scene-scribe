@@ -60,8 +60,8 @@ function PaymentContent() {
       {/* Token Packages */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 mb-8">
         {TOKEN_PACKAGES.map((pkg) => {
-          const pricePerToken = (pkg.amount / pkg.tokens).toFixed(1);
-          const savings = pkg.tokens > 50 ? Math.round((1 - (pkg.amount / pkg.tokens) / 10) * 100) : 0;
+          const pricePerToken = pkg.tokens > 0 ? (pkg.amount / pkg.tokens).toFixed(1) : '0';
+          const savings = pkg.tokens >= 10000 ? Math.round((1 - (pkg.amount / pkg.tokens) / 0.1) * 100) : 0;
           
           return (
             <Card 
@@ -79,49 +79,70 @@ function PaymentContent() {
               <CardHeader className={pkg.popular ? 'pt-6' : ''}>
                 <CardTitle className="text-lg">{pkg.name}</CardTitle>
                 <CardDescription>
-                  {pkg.tokens < 100 ? 'Try it out' : 
-                   pkg.tokens < 300 ? 'Regular use' : 
-                   pkg.tokens < 1000 ? 'Heavy projects' : 
-                   'Professional work'}
+                  {pkg.isWaitlist ? 'Professional work' :
+                   pkg.tokens < 6000 ? 'Try it out' : 
+                   pkg.tokens < 15000 ? 'Regular use' : 
+                   'Heavy projects'}
                 </CardDescription>
               </CardHeader>
 
               <CardContent className="space-y-4">
-                <div className="text-center">
-                  <div className="flex items-center justify-center gap-1.5">
-                    <Coins className="h-5 w-5 text-primary" />
-                    <span className="text-4xl font-bold">{pkg.tokens.toLocaleString()}</span>
+                {pkg.isWaitlist ? (
+                  <div className="text-center py-6">
+                    <p className="text-lg text-muted-foreground">
+                      Unlimited access for studios and production teams
+                    </p>
                   </div>
-                  <p className="text-sm text-muted-foreground">tokens</p>
-                </div>
+                ) : (
+                  <>
+                    <div className="text-center">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <Coins className="h-5 w-5 text-primary" />
+                        <span className="text-4xl font-bold">{pkg.tokens.toLocaleString()}</span>
+                      </div>
+                      <p className="text-sm text-muted-foreground">tokens</p>
+                    </div>
 
-                <div className="text-center py-3 border-t border-b">
-                  <p className="text-2xl font-semibold">₦{pkg.amount.toLocaleString()}</p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    ₦{pricePerToken} per token
-                    {savings > 0 && (
-                      <span className="text-primary font-medium ml-1">
-                        · Save {savings}%
-                      </span>
-                    )}
-                  </p>
-                </div>
+                    <div className="text-center py-3 border-t border-b">
+                      <p className="text-2xl font-semibold">₦{pkg.amount.toLocaleString()}</p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        ₦{pricePerToken} per token
+                        {savings > 0 && (
+                          <span className="text-primary font-medium ml-1">
+                            · Save {savings}%
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                  </>
+                )}
               </CardContent>
 
               <CardFooter>
-                <Button 
-                  onClick={() => handlePurchase(pkg.id)}
-                  disabled={isInitiatingPayment}
-                  className="w-full"
-                  variant={pkg.popular ? 'default' : 'outline'}
-                >
-                  {isInitiatingPayment && purchasingPackageId === pkg.id ? (
-                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  ) : (
+                {pkg.isWaitlist ? (
+                  <Button 
+                    onClick={() => window.open('https://forms.gle/waitlist', '_blank')}
+                    className="w-full"
+                    variant="outline"
+                  >
                     <Coins className="h-4 w-4 mr-2" />
-                  )}
-                  Buy Now
-                </Button>
+                    Join Waiting List
+                  </Button>
+                ) : (
+                  <Button 
+                    onClick={() => handlePurchase(pkg.id)}
+                    disabled={isInitiatingPayment}
+                    className="w-full"
+                    variant={pkg.popular ? 'default' : 'outline'}
+                  >
+                    {isInitiatingPayment && purchasingPackageId === pkg.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    ) : (
+                      <Coins className="h-4 w-4 mr-2" />
+                    )}
+                    Buy Now
+                  </Button>
+                )}
               </CardFooter>
             </Card>
           );
@@ -141,7 +162,7 @@ function PaymentContent() {
               <span className="text-muted-foreground text-sm">~5 tokens/page</span>
             </div>
             <div className="flex justify-between sm:flex-col sm:gap-0.5">
-              <span className="font-medium">Rotoscoping</span>
+              <span className="font-medium">Image Gen</span>
               <span className="text-muted-foreground text-sm">~10 tokens/min</span>
             </div>
             <div className="flex justify-between sm:flex-col sm:gap-0.5">

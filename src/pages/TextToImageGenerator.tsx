@@ -104,9 +104,14 @@ export function TextToImageGeneratorContent() {
     toast.loading('Generating images...', { id: 'image-generate' });
 
     try {
+      // When multi-image mode is enabled, prepend the image count to help the model generate the right number
+      const effectivePrompt = sequentialMode === 'auto' && maxImages > 1
+        ? `Generate ${maxImages} different variations: ${prompt.trim()}`
+        : prompt.trim();
+
       const { data, error } = await supabase.functions.invoke<PredictionResponse>('text-to-image', {
         body: {
-          prompt: prompt.trim(),
+          prompt: effectivePrompt,
           size,
           aspect_ratio: aspectRatio,
           enhance_prompt: enhancePrompt,

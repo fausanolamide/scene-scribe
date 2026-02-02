@@ -96,8 +96,14 @@ interface ComprehensiveBreakdown {
   costumes_makeup: { 
     character: string; 
     costume_changes: number;
+    costume_items?: string[];
     special_makeup: string[];
     cultural_references: string[];
+  }[];
+  wardrobe?: { 
+    character: string; 
+    items: string[]; 
+    changes: number; 
   }[];
   vfx_requirements: { 
     type: string; 
@@ -414,7 +420,7 @@ Analyze the script and produce a clear, structured, production-ready breakdown. 
 2. CHARACTERS: name, role type (lead/supporting/extra), scene count, special requirements (makeup, prosthetics, accents, doubles)
 3. LOCATIONS: name, type (practical/studio/cgi), reusability (one-off/multiple), access notes (noise, permits, challenges)
 4. PROPS: name, scenes used, special handling (hero prop, breakaway, digital duplicate)
-5. COSTUMES & MAKEUP: character, costume changes, special makeup (injuries, aging, fantasy), cultural references
+5. COSTUMES & MAKEUP: character, costume changes, list of specific costume items (e.g. "Red dress", "Police Uniform"), special makeup (injuries, aging, fantasy), cultural references
 6. VFX/CGI: type (rotoscoping, cleanup, set extension, CGI, FX), scenes, complexity, can be done practically? (yes/no/hybrid)
 7. STUNTS/ACTION: type, risk level (low/medium/high), safety notes, coordinator required?
 8. AUDIO & SOUND: dialogue challenges, foley requirements, ADR likely needed?, special sound design elements
@@ -431,7 +437,7 @@ Return as JSON:
   "characters": [{"name": "", "type": "lead|supporting|extra", "scenes": [], "special_requirements": []}],
   "locations": [{"name": "", "type": "practical|studio|cgi", "reusability": "one-off|multiple", "access_notes": "", "scenes": []}],
   "props": [{"name": "", "scenes": [], "special_handling": ""}],
-  "costumes_makeup": [{"character": "", "costume_changes": 1, "special_makeup": [], "cultural_references": []}],
+  "costumes_makeup": [{"character": "", "costume_changes": 1, "costume_items": [], "special_makeup": [], "cultural_references": []}],
   "vfx_requirements": [{"type": "", "complexity": "low|medium|high", "scenes": [], "can_be_practical": "yes|no|hybrid"}],
   "stunts_action": [{"type": "", "risk_level": "low|medium|high", "safety_notes": "", "coordinator_required": false, "scenes": []}],
   "audio_sound": {"dialogue_challenges": [], "foley_requirements": [], "adr_likely": false, "special_sound_design": []},
@@ -514,6 +520,11 @@ ${scriptText}`
         special_handling: p.special_handling || ''
       })),
       costumes_makeup: extracted.costumes_makeup || [],
+      wardrobe: (extracted.costumes_makeup || []).map((c: any) => ({
+        character: c.character || '',
+        items: c.costume_items || c.cultural_references || [],
+        changes: c.costume_changes || 0
+      })),
       vfx_requirements: (extracted.vfx_requirements || []).map((v: any) => ({
         type: v.type || '',
         complexity: v.complexity || 'medium',

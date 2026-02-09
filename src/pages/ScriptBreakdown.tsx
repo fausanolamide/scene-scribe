@@ -73,8 +73,10 @@ interface ComprehensiveBreakdown {
     total_pages: number;
     total_characters: number;
     total_locations: number;
+    total_locations: number;
     shooting_days_estimate: number;
   };
+  script_type?: 'animation' | 'live_action';
 }
 
 function ScriptBreakdownContent() {
@@ -127,6 +129,13 @@ function ScriptBreakdownContent() {
   }, [selectedBreakdownId]);
 
   useEffect(() => {
+      if (selectedBreakdown) {
+          console.log('Selected Breakdown Data:', selectedBreakdown);
+          console.log('Wardrobe Data:', selectedBreakdown.wardrobe);
+      }
+  }, [selectedBreakdown]);
+
+  useEffect(() => {
     if (job) {
       if (job.status === 'processing') {
         setProcessingStep('Analyzing script...');
@@ -142,8 +151,8 @@ function ScriptBreakdownContent() {
         setTranslationLangs([]);
         setTranslatedScripts({});
         
-        // Load breakdowns and navigate to results
-        loadBreakdowns().then(() => {
+        // Load breakdowns (force select newest) and navigate to results
+        loadBreakdowns(true).then(() => {
           setActiveTab('results');
         });
       } else if (job.status === 'failed') {
@@ -170,7 +179,7 @@ function ScriptBreakdownContent() {
     }
   };
 
-  const loadBreakdowns = async () => {
+  const loadBreakdowns = async (forceSelectNewest = false) => {
     try {
       const { data, error } = await supabase
         .from('breakdowns')
@@ -182,7 +191,9 @@ function ScriptBreakdownContent() {
       
       setBreakdowns(data || []);
       
-      if (data && data.length > 0 && !selectedBreakdown) {
+      // Always select the first (newest) breakdown if forceSelectNewest is true,
+      // or if no breakdown is currently selected
+      if (data && data.length > 0 && (forceSelectNewest || !selectedBreakdown)) {
         setSelectedBreakdown(data[0].breakdown as unknown as ComprehensiveBreakdown);
         setSelectedBreakdownId(data[0].id);
       }
@@ -1012,7 +1023,14 @@ function ScriptBreakdownContent() {
             <>
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-lg font-semibold">Comprehensive Breakdown</h3>
+                  <h3 className="text-lg font-semibold flex items-center gap-2">
+                    Comprehensive Breakdown
+                    {selectedBreakdown.script_type === 'animation' && (
+                        <Badge variant="secondary" className="bg-purple-100 text-purple-800 hover:bg-purple-100">
+                            Animation
+                        </Badge>
+                    )}
+                  </h3>
                   <p className="text-sm text-muted-foreground">
                     {selectedBreakdown.statistics?.total_scenes || 0} scenes • {(selectedBreakdown.statistics?.total_pages || 0).toFixed(1)} pages
                   </p>
@@ -1082,7 +1100,9 @@ function ScriptBreakdownContent() {
                 <Card>
                   <CardContent className="pt-6">
                     <div className="text-2xl font-bold">{selectedBreakdown.statistics?.total_locations || 0}</div>
-                    <div className="text-sm text-muted-foreground">Locations</div>
+                    <div className="text-sm text-muted-foreground">
+                        {selectedBreakdown.script_type === 'animation' ? 'Environments' : 'Locations'}
+                    </div>
                   </CardContent>
                 </Card>
                 <Card>
@@ -1093,7 +1113,14 @@ function ScriptBreakdownContent() {
                 </Card>
                 <Card>
                   <CardContent className="pt-6">
-                    <div className="text-2xl font-bold">{(selectedBreakdown.wardrobe || []).reduce((total, w) => total + (w.items?.length || 0), 0)}</div>
+                    <div className="text-2xl font-bold">
+                        {(selectedBreakdown.wardrobe || []).reduce((total, w) => {
+                            const items = w.items;
+                            if (Array.isArray(items)) return total + items.length;
+                            if (typeof items === 'string') return total + 1;
+                            return total;
+                        }, 0)}
+                    </div>
                     <div className="text-sm text-muted-foreground">Costumes</div>
                   </CardContent>
                 </Card>
@@ -1133,7 +1160,7 @@ function ScriptBreakdownContent() {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <MapPin className="h-5 w-5" />
-                    Locations ({selectedBreakdown.locations.length})
+                    {selectedBreakdown.script_type === 'animation' ? 'Environments / Backgrounds' : 'Locations'} ({selectedBreakdown.locations.length})
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -1199,7 +1226,7 @@ function ScriptBreakdownContent() {
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                       <Sparkles className="h-5 w-5" />
-                      VFX Requirements
+                      {selectedBreakdown.script_type === 'animation' ? 'Animation Assets & Rigging' : 'VFX Requirements'}
                     </CardTitle>
                   </CardHeader>
                   <CardContent>

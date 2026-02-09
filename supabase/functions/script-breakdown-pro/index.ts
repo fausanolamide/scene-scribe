@@ -137,6 +137,7 @@ interface ComprehensiveBreakdown {
     total_locations: number;
     shooting_days_estimate: number;
   };
+  script_type?: 'animation' | 'live_action';
 }
 
 serve(async (req) => {
@@ -256,13 +257,26 @@ serve(async (req) => {
         role: 'system',
         content: `You are a professional film production assistant specialized in Nollywood and Pan-African productions, with experience in low-budget to mid-budget film, TV, and animation workflows.
 
-Your task is to segment the script into scenes and produce a clear, structured breakdown that can be used directly by a producer, director, or production manager.
+Your task is to:
+1. DETECT if the script is ANIMATION or LIVE-ACTION based on format, descriptions, and context.
+2. SEGMENT the script into scenes.
+3. Produce a clear, structured breakdown that can be used directly by a producer, director, or production manager.
 
-Be concise, factual, and practical. Assume real-world Nollywood constraints (budget, locations, crew size). Return ONLY valid JSON array.`,
+Be concise, factual, and practical. Assume real-world Nollywood constraints (budget, locations, crew size). Return ONLY valid JSON object with "script_type" and "scenes".
+
+IMPORTANT: Analyze ONLY the provided text. Do NOT invent concepts, scenes, or characters not present in the script. If the script is short, analyze only what is there.`,
       },
       {
         role: 'user',
-        content: `Segment this script into scenes. For each scene extract:
+        content: `Segment this script into scenes.
+        
+CRITICAL STEP 1: Determine if this is an "animation" or "live_action" script. 
+- Look for "Animation", "Toon", "CGI", "Hybrid", "3D", "2D" in the Title/Genre/Format lines.
+- If ambiguous but contains "Voice" instead of "Character" or impossible physics, lean towards "animation".
+
+CRITICAL STEP 2: Segment per scene.
+
+For each scene extract:
 - scene_number
 - slugline (e.g., "INT. OFFICE - DAY")
 - int_ext (INT or EXT)
@@ -272,7 +286,13 @@ Be concise, factual, and practical. Assume real-world Nollywood constraints (bud
 - complexity (low/medium/high - based on Nollywood production constraints)
 - estimated_pages (0.125 increments)
 
-Return as JSON array. Script:
+Return as JSON object:
+{
+  "script_type": "animation|live_action",
+  "scenes": [...]
+}
+
+Script:
 
 ${scriptText}`,
       },
@@ -370,13 +390,37 @@ ${scriptText}`,
 
     const segmentData = await segmentationResponse.json();
     let scenes: BreakdownScene[] = [];
+    let scriptType: 'animation' | 'live_action' = 'live_action';
     
     try {
       const content = segmentData.choices[0].message.content;
-      const jsonMatch = content.match(/\[[\s\S]*\]/);
+      // improved regex to capture the outermost JSON object or array
+      const jsonMatch = content.match(/(\{[\s\S]*\}|\[[\s\S]*\])/);
+      
       if (jsonMatch) {
-        const parsedScenes = JSON.parse(jsonMatch[0]);
-        scenes = parsedScenes.map((s: any, idx: number) => ({
+        let parsed;
+        try {
+            parsed = JSON.parse(jsonMatch[0]);
+        } catch (parseError) {
+            // Fallback: try to find the first '{' and the last '}'
+            const start = content.indexOf('{');
+            const end = content.lastIndexOf('}');
+            if (start !== -1 && end !== -1) {
+                parsed = JSON.parse(content.substring(start, end + 1));
+            } else {
+                throw parseError;
+            }
+        }
+        
+        // Handle both array (legacy) and object (new) formats
+        if (Array.isArray(parsed)) {
+            scenes = parsed;
+        } else {
+            scenes = parsed.scenes || [];
+            scriptType = parsed.script_type || 'live_action';
+        }
+
+        scenes = scenes.map((s: any, idx: number) => ({
           ...s,
           scene_number: s.scene_number || idx + 1,
           complexity: s.complexity || 'medium',
@@ -392,11 +436,24 @@ ${scriptText}`,
       throw new Error('Failed to parse script scenes');
     }
 
-    console.log(`Segmented into ${scenes.length} scenes`);
+    console.log(`Segmented into ${scenes.length} scenes. Detected Script Type: ${scriptType}`);
 
     // STEP 2: Extract comprehensive 8-section breakdown using Groq
-    console.log('Step 2: Extracting comprehensive Nollywood production breakdown with Groq...');
+    console.log('Step 2: Extracting comprehensive breakdown with Groq...');
     
+    // Customize prompts based on script type
+    const isAnimation = scriptType === 'animation';
+    
+    const vfxPrompt = isAnimation 
+      ? `6. ANIMATION ASSETS & RIGGING: type (Character Model, Rigging, Background Paint, 2D Asset, 3D Asset), scenes, complexity`
+      : `6. VFX/CGI: type (rotoscoping, cleanup, set extension, CGI, FX), scenes, complexity, can be done practically? (yes/no/hybrid)`;
+
+    const locationPrompt = isAnimation
+        ? `3. ENVIRONMENTS/BACKGROUNDS: name, type (2D Painted/3D Modelled), reusability`
+        : `3. LOCATIONS: name, type (practical/studio/cgi), reusability (one-off/multiple), access_notes (noise, permits, challenges)`;
+
+    const costumePrompt = `5. COSTUMES & MAKEUP: character, costume changes, costume_items (ARRAY of strings, e.g. ["Red dress", "Police Uniform", "Torn shirt"]), color palettes, accessories (ARRAY of strings, e.g. ["Coral beads", "Gold watch"]), special makeup. IMPORTANT: Look for explicit "COSTUME:" tags in the script, as well as descriptions like "wearing", "dressed in", or specific attire mentioned in action lines or character introductions.`;
+
     const breakdownResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -408,22 +465,42 @@ ${scriptText}`,
         messages: [
           {
             role: 'system',
-            content: `You are a professional film production assistant specialized in Nollywood and Pan-African productions, with experience in low-budget to mid-budget film, TV, and animation workflows.
+            content: `You are a professional film production assistant specialized in Nollywood and Pan-African productions.
+            
+Script Type Detected: ${scriptType.toUpperCase()}
 
-Analyze the script and produce a clear, structured, production-ready breakdown. Be concise, factual, and practical. Assume real-world Nollywood constraints (budget, locations, crew size). If information is missing, infer carefully or mark as "TBD". Return ONLY valid JSON.`
+Script Type Detected: ${scriptType.toUpperCase()}
+
+Analyze the script and produce a clear, structured, production-ready breakdown. Be concise, factual, and practical. Return ONLY valid JSON.
+
+CRITICAL INSTRUCTION: You must ONLY extract information explicitly present in the script. Do NOT hallucinate or invent characters, names, or scenes. If a character is called "Zar", do NOT rename them "Kola". If the script has 2 scenes, do NOT invent Scene 3. Analyze ONLY the text provided.`
           },
           {
             role: 'user',
             content: `Analyze this script and extract a comprehensive 8-section breakdown:
 
-1. SCENE DETAILS: For each scene - characters, props, wardrobe items, VFX/SFX needs, production notes
+1. SCENE DETAILS: For each scene - characters, props, wardrobe items (EXTRACT from descriptions and "COSTUME:" tags), VFX/SFX needs, production notes
 2. CHARACTERS: name, role type (lead/supporting/extra), scene count, special requirements (makeup, prosthetics, accents, doubles)
-3. LOCATIONS: name, type (practical/studio/cgi), reusability (one-off/multiple), access notes (noise, permits, challenges)
+${locationPrompt}
 4. PROPS: name, scenes used, special handling (hero prop, breakaway, digital duplicate)
-5. COSTUMES & MAKEUP: character, costume changes, list of specific costume items (e.g. "Red dress", "Police Uniform"), special makeup (injuries, aging, fantasy), cultural references
-6. VFX/CGI: type (rotoscoping, cleanup, set extension, CGI, FX), scenes, complexity, can be done practically? (yes/no/hybrid)
+${costumePrompt}
+${vfxPrompt}
 7. STUNTS/ACTION: type, risk level (low/medium/high), safety notes, coordinator required?
 8. AUDIO & SOUND: dialogue challenges, foley requirements, ADR likely needed?, special sound design elements
+
+EXAMPLE:
+SCRIPT SNIPPET:
+"SCENE 2: INT. LAB
+Okoro enters.
+COSTUME: Okoro wears a white tech-agbada.
+Zar (V.O.): hello."
+
+EXPECTED JSON EXTRACT:
+{
+  "scene_details": [{"scene_number": 2, "wardrobe": ["White tech-agbada"], ...}],
+  "costumes_makeup": [{"character": "Okoro", "costume_items": ["White tech-agbada"], ...}],
+  ...
+}
 
 Also provide PRODUCTION OPTIMIZATION NOTES:
 - Cost-saving suggestions
@@ -464,9 +541,12 @@ ${scriptText}`
     
     try {
       const content = breakdownData.choices[0].message.content;
-      const jsonMatch = content.match(/\{[\s\S]*\}/);
+      console.log('RAW LLM BREAKDOWN OUTPUT:', content.substring(0, 500) + '...'); // Log first 500 chars to check structure
+      const jsonMatch = content.match(/(\{[\s\S]*\})/);
       if (jsonMatch) {
         extracted = JSON.parse(jsonMatch[0]);
+        console.log('EXTRACTED COSTUMES:', JSON.stringify(extracted.costumes_makeup));
+        console.log('EXTRACTED SCENE DETAILS (WARDROBE):', JSON.stringify(extracted.scene_details?.map((s:any) => s.wardrobe)));
       }
     } catch (e) {
       console.error('Failed to parse breakdown:', e);
@@ -520,11 +600,53 @@ ${scriptText}`
         special_handling: p.special_handling || ''
       })),
       costumes_makeup: extracted.costumes_makeup || [],
-      wardrobe: (extracted.costumes_makeup || []).map((c: any) => ({
-        character: c.character || '',
-        items: c.costume_items || c.cultural_references || [],
-        changes: c.costume_changes || 0
-      })),
+      wardrobe: (() => {
+        // Primary source: global summary from costumes_makeup
+        const globalWardrobe = (extracted.costumes_makeup || []).map((c: any) => ({
+            character: c.character || '',
+            items: Array.isArray(c.costume_items) 
+                ? c.costume_items 
+                : (typeof c.costume_items === 'string' ? [c.costume_items] : (c.cultural_references || [])),
+            changes: c.costume_changes || 0
+        }));
+        
+        console.log('GLOBAL WARDROBE FROM COSTUMES_MAKEUP:', JSON.stringify(globalWardrobe));
+
+        // Secondary source: gather from scene details if global is empty
+        if (globalWardrobe.length === 0) {
+            console.log('Global wardrobe empty, backfilling from scenes...');
+            const sceneWardrobeMap = new Map<string, Set<string>>();
+            
+            scenes.forEach(scene => {
+                // Check scene.wardrobe (from scene_details extraction)
+                if (scene.wardrobe && scene.wardrobe.length > 0) {
+                     scene.wardrobe.forEach(item => {
+                         const charMatch = item.match(/^([^:]+):/);
+                         const charName = charMatch ? charMatch[1].trim() : (scene.characters[0] || 'General');
+                         const cleanItem = item.replace(/^[^:]+:/, '').trim();
+                         
+                         if (!sceneWardrobeMap.has(charName)) {
+                             sceneWardrobeMap.set(charName, new Set());
+                         }
+                         sceneWardrobeMap.get(charName)?.add(cleanItem);
+                     });
+                }
+            });
+            
+            const backfilled = Array.from(sceneWardrobeMap.entries()).map(([char, itemsSet]) => ({
+                character: char,
+                items: Array.from(itemsSet),
+                changes: itemsSet.size
+            }));
+            
+            console.log('BACKFILLED WARDROBE FROM SCENES:', JSON.stringify(backfilled));
+            
+            if (backfilled.length > 0) return backfilled;
+        }
+
+        // Ensure we always return an array, never undefined
+        return globalWardrobe.length > 0 ? globalWardrobe : [];
+      })(),
       vfx_requirements: (extracted.vfx_requirements || []).map((v: any) => ({
         type: v.type || '',
         complexity: v.complexity || 'medium',
@@ -550,8 +672,8 @@ ${scriptText}`
         total_characters: extracted.characters?.length || 0,
         total_locations: extracted.locations?.length || 0,
         shooting_days_estimate: Math.ceil(scenes.reduce((sum, s) => sum + s.estimated_pages, 0) / 5)
-      }
-
+      },
+      script_type: scriptType
     };
 
     console.log('Comprehensive breakdown completed');
